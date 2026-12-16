@@ -25,7 +25,7 @@ export default function PublicLayout({
 }) {
   return (
     <html lang="en" className="overflow-x-hidden">
-      <body className={`${montserrat.variable} ${roboto.variable} min-w-0 overflow-x-hidden`}>
+      <body className={`${montserrat.variable} ${roboto.variable} site-public min-w-0 overflow-x-hidden`}>
         <Navbar />
 
         {/* 📌 Breadcrumbs justo debajo del navbar */}

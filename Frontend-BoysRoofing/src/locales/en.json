@@ -28,11 +28,44 @@
     "aboutTitle": "About Boys Roofing",
     "aboutP1": "We specialize in residential and commercial roofing in Texas. With more than seven years of experience, we offer solutions based on quality, speed and proven results.",
     "aboutP2": "Each project is executed with certified materials, modern tools and a professional and committed team.",
-    "featuredServicesTitle": "Our Services",
-    "service1Title": "Roof installation, repair and maintenance",
-    "service1Text": "Professional solutions for residential and commercial roofing. We assess your property and provide proposals based on durability and safety to protect your home or business.",
-    "service2Title": "Cleaning and debris removal",
-    "service2Text": "We leave every area clean and safe at the end of any project. We remove and collect all waste generated, reflecting responsibility and professionalism.",
+    "aboutP3": "We work on homes and businesses in Beaumont, Port Arthur, Orange, Nederland, Groves, Vidor and Lumberton. Call the crew at (409) 868-8853.",
+    "facts": [
+      "Free inspection and quote",
+      "Insured work",
+      "Leak warranty",
+      "Certified materials"
+    ],
+    "signsTitle": "When to look at the roof",
+    "signsLead": "Heat, humidity and storms wear shingles down faster in southeast Texas. If you recognize any of these signs, it is worth checking before water gets into the house.",
+    "signs": [
+      { "title": "Damaged shingles", "text": "Pieces that are lifted, cracked, curled or missing." },
+      { "title": "Stains inside", "text": "Rings or bubbled paint on the ceiling, usually under a valley or a roof penetration." },
+      { "title": "Granules in the gutter", "text": "That grit is the coating that shields the shingle from the sun. Once it is gone, the asphalt is exposed." },
+      { "title": "After a storm", "text": "Wind or hail can break shingles without it showing from the street. Someone has to get on the roof." }
+    ],
+    "featuredServicesTitle": "What we do on a roof",
+    "servicesLead": "We install and repair asphalt shingles on homes and businesses. The job includes the deck, the barriers and the shingles, not only the top layer.",
+    "jobs": [
+      { "title": "New roof", "text": "We tear off the old shingles, replace rotten decking and install synthetic underlayment, ice and water barrier, starter, laminated shingles, ridge cap, flashing and ventilation." },
+      { "title": "Leaks and repairs", "text": "We find where the water gets in, replace damaged shingles and flashing, and seal vents, chimneys and other roof penetrations." },
+      { "title": "Storm damage", "text": "After wind or hail we inspect the roof, tell you what still protects the house, and repair or replace what does not." },
+      { "title": "Debris cleanup", "text": "When the job is done we pick up nails, shingle scraps and wood. The property is safe to walk." }
+    ],
+    "processTitle": "How a job goes",
+    "processLead": "From the visit to the handoff, in this order.",
+    "steps": [
+      { "title": "Inspection", "text": "We get on the roof and check the deck, valleys, gutters and penetrations. If there are stains, we look inside too." },
+      { "title": "Proposal", "text": "We tell you what has to change, which shingle line fits, and what it costs. The quote does not lock you in." },
+      { "title": "Installation", "text": "We protect the yard, open only what can be closed that day, and build the full system when the weather allows." },
+      { "title": "Handoff", "text": "We walk the job with you, haul off the debris and explain what the leak warranty covers." }
+    ],
+    "faqTitle": "Common questions",
+    "faqs": [
+      { "q": "Does the visit cost anything?", "a": "No. The inspection and the quote are free in Beaumont, Port Arthur, Orange and nearby." },
+      { "q": "How long does a new roof take?", "a": "An average house is usually done in one or two days. It depends on the size, how much wood has to be replaced, and the weather." },
+      { "q": "Which shingles do you install?", "a": "GAF Timberline, TAMKO Heritage, Titan XT and Owens Corning Duration. We recommend a line based on budget and how exposed the roof is to wind." },
+      { "q": "Do you haul off the debris?", "a": "Yes. Nails, old shingles and damaged wood leave the property before we call the job finished." }
+    ],
     "mission": "Mission",
     "vision": "Vision",
     "values": "Values",
@@ -41,7 +74,21 @@
     "footerButton": "Talk to a roofing expert",
     "seeAllServices": "See all services",
     "learnMoreAbout": "Learn more about us",
-    "aboutImagePlaceholder": "Upload the image from the admin panel"
+    "aboutImagePlaceholder": "Upload the image from the admin panel",
+    "materialsTitle": "Roofing materials",
+    "materialsLead": "We install full asphalt shingle systems: decking, synthetic underlayment, ice and water shield at valleys and eaves, starter, laminated shingles, ridge cap and ventilation. We work with these brands.",
+    "layers": [
+      "Decking and replacement of damaged wood",
+      "Synthetic underlayment",
+      "Ice and water barrier",
+      "Shingles, ridge cap and flashing"
+    ],
+    "brands": [
+      { "name": "GAF", "logo": "/brands/gaf.svg", "line": "Timberline", "note": "Laminated architectural shingles" },
+      { "name": "TAMKO", "logo": "/brands/tamko.png", "line": "Heritage", "note": "Fiberglass asphalt shingles" },
+      { "name": "Titan XT", "logo": "/brands/titan-xt.png", "line": "Titan XT", "note": "Higher impact resistance", "dark": true },
+      { "name": "Owens Corning", "logo": "/brands/owens-corning.svg", "line": "Duration", "note": "Laminated shingles with a sealant band" }
+    ]
   },
   "gallery": {
     "title": "Project Gallery",
@@ -74,7 +121,7 @@
     "roofing": {
       "title": "Roofing installation, repair and maintenance",
       "p1": "We are experts in residential and commercial roofing. We analyze your property, propose specific solutions and execute the work with precision and speed to protect your investment and your family.",
-      "p2": "We work with certified materials, modern tools and a committed team to guarantee a resistant and professional finish."
+      "p2": "The system includes synthetic underlayment, ice and water shield, starter, laminated shingles, ridge cap and flashing. We install GAF Timberline, TAMKO Heritage, Titan XT and Owens Corning Duration."
     },
     "cleaning": {
       "title": "Cleaning and debris removal",
@@ -101,14 +148,21 @@
     "founderP2": "Over time, his dedication, passion for the trade and commitment to excellence turned his work into a leading company in the state.",
     "quote": "“A good roof not only covers a home — it protects stories, effort and dreams.”",
     "whyChooseUs": "Why choose us?",
+    "whyLead": "Seven years installing roofs in southeast Texas, with the same order on every house.",
+    "whyItems": [
+      { "title": "Guaranteed satisfaction", "text": "We walk the job with you before we call it finished." },
+      { "title": "Speed on every project", "text": "An average house is usually done in one or two days." },
+      { "title": "Certified materials", "text": "We install GAF, TAMKO, Titan XT and Owens Corning." },
+      { "title": "A clean job site", "text": "Nails, shingles and wood leave the property when we are done." }
+    ],
     "whatDefinesUs": "What defines us",
     "defines": [
-      "100% insured work",
-      "Premium certified materials",
-      "Leak-proof warranty",
-      "Fast and professional service",
-      "Honest and transparent pricing",
-      "Local service throughout Texas"
+      { "title": "100% insured work", "text": "The crew and the job are covered." },
+      { "title": "Premium certified materials", "text": "Laminated shingles from the lines we install every day." },
+      { "title": "Leak warranty", "text": "We explain what it covers before we close the job." },
+      { "title": "Fast attention", "text": "The inspection and the quote are free." },
+      { "title": "A clear price", "text": "You hear the cost before any work starts." },
+      { "title": "Local service", "text": "Beaumont, Port Arthur, Orange and the rest of the Golden Triangle." }
     ]
   },
   "missionVisionValues": {
@@ -133,6 +187,12 @@
     "callButton": "Call now",
     "smsButton": "Send message",
     "badge": "Quality and speed, without complications.",
+    "detailsTitle": "What to expect",
+    "details": [
+      "The inspection and the quote are free.",
+      "We cover Beaumont, Port Arthur, Orange, Nederland, Groves, Vidor and Lumberton.",
+      "If there is a leak, call. If you want a new roof, ask for the visit and we price it before any work starts."
+    ],
     "phone": "+1 (409) 868 8853",
     "defaultMessage": "Hello, I need information about roofing service."
   },

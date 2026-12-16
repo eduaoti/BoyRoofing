@@ -17,12 +17,12 @@ export default function Breadcrumbs() {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex items-center text-xs sm:text-sm text-gray-400 gap-2"
+      className="flex items-center text-xs sm:text-sm text-[#6b6560] gap-2"
     >
       {/* HOME */}
       <Link
         href="/"
-        className="font-medium text-gray-300 hover:text-red-500 transition-colors"
+        className="font-medium text-[#3f3c39] hover:text-[#8f1d1f]"
       >
         Home
       </Link>
@@ -34,17 +34,17 @@ export default function Breadcrumbs() {
         return (
           <span key={href} className="inline-flex items-center gap-2">
             {/* Separador */}
-            <span className="text-gray-600">›</span>
+            <span className="text-[#b7b0a8]">/</span>
 
             {/* Último item: solo texto */}
             {isLast ? (
-              <span className="font-semibold text-white">
+              <span className="font-medium text-[#1a1a1a]">
                 {formatSegment(segment)}
               </span>
             ) : (
               <Link
                 href={href}
-                className="hover:text-red-500 transition-colors"
+                className="hover:text-[#8f1d1f]"
               >
                 {formatSegment(segment)}
               </Link>

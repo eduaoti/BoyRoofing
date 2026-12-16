@@ -1,30 +1,30 @@
-//src/hooks/useReveal.ts
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-export default function useReveal() {
-  const ref = useRef<HTMLDivElement | null>(null);
+export default function useReveal<T extends HTMLElement>() {
+  const [node, setNode] = useState<T | null>(null);
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    if (!node) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            el.classList.add("reveal-visible");
+            node.classList.add("reveal-visible");
+            observer.disconnect();
           }
         });
       },
-      { threshold: 0.2 }
+      { threshold: 0, rootMargin: "0px 0px -8% 0px" }
     );
 
-    observer.observe(el);
-
+    observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [node]);
 
-  return ref;
+  return useCallback((next: T | null) => {
+    setNode(next);
+  }, []);
 }

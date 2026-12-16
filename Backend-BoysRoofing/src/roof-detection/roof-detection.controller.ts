@@ -26,6 +26,6 @@ export class RoofDetectionController {
       height,
       token,
     );
-    return result ?? { polygon: null, message: 'No roof contour found. Try centering the map on the roof.' };
+    return result ?? { polygon: null, message: 'No se encontró el contorno. Pon el pin en el centro del techo e inténtalo de nuevo.' };
   }
 }

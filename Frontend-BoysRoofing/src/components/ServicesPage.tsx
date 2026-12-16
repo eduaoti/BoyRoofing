@@ -11,10 +11,10 @@ export default function ServicesPage() {
   const reveal2 = useReveal();
 
   return (
-    <div className="bg-br-carbon text-br-white py-20">
+    <div className="bg-[#f4f1ec] text-[#1a1a1a] py-20">
       <div className="mx-auto max-w-6xl px-4">
         
-        <h1 className="text-4xl font-bold text-br-red-main reveal">
+        <h1 className="page-h1 text-[#1a1a1a]">
           {t("services.sectionTitle")}
         </h1>
 
@@ -27,9 +27,9 @@ export default function ServicesPage() {
           {/* Servicio 1 */}
           <section
             ref={reveal1}
-            className="reveal rounded-xl border border-br-smoke bg-br-smoke/40 p-8 backdrop-blur shadow-xl hover:scale-[1.01] transition-transform"
+            className="border border-[#e4dfd8] bg-white p-8"
           >
-            <h2 className="text-2xl font-semibold text-br-red-light">
+            <h2 className="text-2xl font-semibold text-[#1a1a1a]">
               {t("services.roofing.title")}
             </h2>
             <p className="mt-4">{t("services.roofing.p1")}</p>
@@ -39,9 +39,9 @@ export default function ServicesPage() {
           {/* Servicio 2 */}
           <section
             ref={reveal2}
-            className="reveal rounded-xl border border-br-smoke bg-br-smoke/40 p-8 backdrop-blur shadow-xl hover:scale-[1.01] transition-transform"
+            className="border border-[#e4dfd8] bg-white p-8"
           >
-            <h2 className="text-2xl font-semibold text-br-red-light">
+            <h2 className="text-2xl font-semibold text-[#1a1a1a]">
               {t("services.cleaning.title")}
             </h2>
             <p className="mt-4">{t("services.cleaning.p1")}</p>

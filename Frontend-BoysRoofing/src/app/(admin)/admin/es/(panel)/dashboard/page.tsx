@@ -115,14 +115,13 @@ export default function AdminESDashboard() {
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-br-red-main/90">
-              Resumen
+              Boys Roofing
             </p>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-br-pearl md:text-4xl">
-              Panel de administración
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-br-pearl md:text-4xl">
+              Bienvenido, Fernando
             </h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-br-white/60">
-              Vista general de cotizaciones recibidas y su estado. Los datos reflejan todo el
-              historial del sistema.
+              Cotizaciones recibidas y su estado. Las cifras son de todo el historial.
             </p>
           </div>
           <div className="shrink-0 rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-right">

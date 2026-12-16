@@ -67,7 +67,7 @@ export default function AdminENPanelLayout({
             Boy&apos;s Roofing
           </h2>
           <p className="text-xs text-br-pearl/80 mb-8">
-            Admin dashboard · EN
+            Fernando
           </p>
 
           <nav className="space-y-0.5 text-sm">
@@ -132,7 +132,7 @@ export default function AdminENPanelLayout({
                   <XMarkIcon className="h-6 w-6" />
                 </button>
               </div>
-              <p className="text-xs text-br-pearl/80 px-6 pb-3">Admin dashboard · EN</p>
+              <p className="text-xs text-br-pearl/80 px-6 pb-3">Fernando</p>
               <div className="flex-1 overflow-y-auto py-2 px-4 space-y-0.5 text-sm">
                 {mobileNavLink("/admin/en/dashboard", "Dashboard", HomeIcon)}
                 {mobileNavLink("/admin/en/quotes", "Quotes", DocumentTextIcon)}

@@ -70,43 +70,35 @@ export default function QuotePage() {
   const refForm = useReveal();
 
   const inputBase =
-    "w-full rounded-lg bg-br-smoke/80 px-4 py-3 text-br-white border border-br-smoke-light/70 " +
-    "focus:outline-none focus:ring-2 focus:ring-br-red-main focus:border-br-red-main " +
-    "placeholder:text-br-stone text-sm";
+    "w-full rounded-xl bg-[#fffdf9] px-4 py-3 text-[#1a1a1a] border border-[#e4d2c0] " +
+    "focus:outline-none focus:border-[#8f1d1f] " +
+    "placeholder:text-[#8a847c] text-sm";
 
-  const labelBase = "block text-xs font-medium tracking-wide text-br-stone mb-1.5";
+  const labelBase = "block text-xs font-medium tracking-wide text-[#5c5854] mb-1.5";
 
   return (
-    <div className="bg-[#0F0F0F] min-h-screen text-br-white">
+    <div className="bg-transparent min-h-screen text-[#241816]">
       {toast && (
         <ToastMessage type={toast.type} message={toast.message} onDismiss={() => setToast(null)} />
       )}
       {/* Hero */}
-      <section className="relative w-full min-h-[32vh] md:min-h-[38vh] flex items-center justify-center overflow-hidden page-hero">
-        <div className="absolute inset-0 page-hero-overlay" />
-        <div className="absolute inset-0 page-hero-glow" />
-        <div className="absolute top-0 left-0 w-full page-hero-accent animate-slideLight" />
-        <div className="text-center px-6 relative z-10 max-w-2xl mx-auto">
-          <span className="inline-block rounded-full bg-br-red-main/20 px-3 py-1 text-xs font-semibold text-br-red-light uppercase tracking-wide border border-br-red-main/30">
-            {t("navbar.quote")}
-          </span>
-          <h1 className="page-h1 mt-4 text-white page-hero-title">
-            {t("quote.title")}
-          </h1>
-          <p className="mt-3 page-tagline">
-            {t("quote.subtitle")}
-          </p>
+      <section className="relative bg-[#2a1618]">
+        <div className="absolute top-0 left-0 h-[3px] w-full bg-[#8f1d1f]" />
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16 md:py-24">
+          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/60">{t("navbar.quote")}</p>
+          <h1 className="page-h1 mt-3 max-w-3xl text-white">{t("quote.title")}</h1>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/75">{t("quote.subtitle")}</p>
         </div>
       </section>
 
       {/* Formulario */}
       <section className="home-section-dark py-16 md:py-24">
         <div ref={refForm} className="reveal mx-auto max-w-4xl px-6">
-          <div className="home-card rounded-2xl border border-white/10 p-6 md:p-8">
+          <div className="home-card p-6 md:p-8">
           <form onSubmit={handleSubmit} className="space-y-8">
             {/* Datos de contacto */}
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-br-white/90">
+              <h2 className="text-sm font-semibold text-[#1a1a1a]">
                 {t("quote.sectionContact") ?? "Contact information"}
               </h2>
 
@@ -150,11 +142,11 @@ export default function QuotePage() {
               </div>
             </div>
 
-            <hr className="border-t border-[#2a2a2a]" />
+            <hr className="border-t border-[#e4dfd8]" />
 
             {/* Servicio */}
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-br-white/90">
+              <h2 className="text-sm font-semibold text-[#1a1a1a]">
                 {t("quote.sectionService") ?? "Service details"}
               </h2>
 
@@ -176,11 +168,11 @@ export default function QuotePage() {
               </div>
             </div>
 
-            <hr className="border-t border-[#2a2a2a]" />
+            <hr className="border-t border-[#e4dfd8]" />
 
             {/* Dirección / ubicación */}
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-br-white/90">
+              <h2 className="text-sm font-semibold text-[#1a1a1a]">
                 {t("quote.sectionLocation") ?? "Property location"}
               </h2>
 
@@ -249,11 +241,11 @@ export default function QuotePage() {
               </div>
             </div>
 
-            <hr className="border-t border-[#2a2a2a]" />
+            <hr className="border-t border-[#e4dfd8]" />
 
             {/* Mensaje / descripción */}
             <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-br-white/90">
+              <h2 className="text-sm font-semibold text-[#1a1a1a]">
                 {t("quote.sectionDetails") ?? "Additional details"}
               </h2>
 
@@ -272,7 +264,7 @@ export default function QuotePage() {
             <div className="pt-4">
               <button
                 type="submit"
-                className="btn-pulse w-full md:w-auto px-8 py-3.5 rounded-xl bg-br-red-main font-semibold text-sm md:text-base hover:bg-br-red-light shadow-lg hover:shadow-red-900/30 transition-all"
+                className="w-full md:w-auto bg-[#8f1d1f] px-8 py-3 text-sm font-medium text-white hover:bg-[#74181a]"
               >
                 {t("quote.submit")}
               </button>
