@@ -1,7 +1,3 @@
-// RoofMeasureMap.tsx — Google Maps (satélite + dibujo + Places)
-// .env.local: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=tu_api_key
-// Habilitar en Google Cloud: Maps JavaScript API, Places API, Geocoding API
-
 "use client";
 
 import { setOptions, importLibrary } from "@googlemaps/js-api-loader";
@@ -14,6 +10,8 @@ import {
   CheckCircleIcon,
   CubeIcon,
   ClipboardDocumentIcon,
+  DocumentTextIcon,
+  SparklesIcon,
 } from "@heroicons/react/24/outline";
 import {
   PITCH_OPTIONS,
@@ -21,6 +19,7 @@ import {
   computeRoofingSummary,
   type RoofingSummary,
 } from "@/lib/roofing";
+import { API_BASE_URL } from "@/lib/api";
 
 type Measure = {
   areaM2: number;
@@ -35,41 +34,44 @@ function toFeet(m: number) {
 function m2ToFt2(m2: number) {
   return m2 * 10.7639104167;
 }
-
 function fmt(n: number, d = 1) {
   if (!Number.isFinite(n)) return "0";
   return n.toFixed(d);
 }
 
-declare global {
-  interface Window {
-    google: typeof google;
-  }
-}
+const POLYGON_STYLE: google.maps.PolygonOptions = {
+  fillColor: "#BA181B",
+  fillOpacity: 0.32,
+  strokeWeight: 2,
+  strokeColor: "#E5383B",
+  editable: true,
+  draggable: false,
+};
 
 export default function RoofMeasureMap() {
   const mapElRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const drawingManagerRef = useRef<google.maps.drawing.DrawingManager | null>(null);
   const polygonRef = useRef<google.maps.Polygon | null>(null);
-  const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
+  const pinMarkerRef = useRef<google.maps.Marker | null>(null);
 
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+  const apiKey = useMemo(() => (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim(), []);
+  const mapboxToken = useMemo(() => (process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "").trim(), []);
 
   const [mapReady, setMapReady] = useState(false);
   const [measure, setMeasure] = useState<Measure | null>(null);
   const [query, setQuery] = useState("");
-  const [selectedPlace, setSelectedPlace] = useState<string>("");
-  const [errorMsg, setErrorMsg] = useState<string>("");
-  const [successMsg, setSuccessMsg] = useState<string>("");
+  const [selectedPlace, setSelectedPlace] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [saving, setSaving] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [detectingRoof, setDetectingRoof] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [mapType, setMapType] = useState<"satellite" | "hybrid">("hybrid");
-
-  const [pitchKey, setPitchKey] = useState<string>("0");
-  const [wastePercent, setWastePercent] = useState<number>(10);
-  const [ridgeLengthOverride, setRidgeLengthOverride] = useState<string>("");
+  const [pitchKey, setPitchKey] = useState("0");
+  const [wastePercent, setWastePercent] = useState(10);
+  const [ridgeLengthOverride, setRidgeLengthOverride] = useState("");
+  const [detectionPin, setDetectionPin] = useState<{ lng: number; lat: number } | null>(null);
 
   const ridgeOverrideNum = useMemo(() => {
     const n = parseFloat(ridgeLengthOverride.replace(/,/g, "."));
@@ -83,14 +85,20 @@ export default function RoofMeasureMap() {
       measure.perimeterFt,
       pitchKey,
       wastePercent,
-      ridgeOverrideNum
+      ridgeOverrideNum,
     );
   }, [measure, pitchKey, wastePercent, ridgeOverrideNum]);
 
+  function polygonCoords(poly: google.maps.Polygon): [number, number][] {
+    return poly
+      .getPath()
+      .getArray()
+      .map((ll) => [ll.lng(), ll.lat()] as [number, number]);
+  }
+
   function updateMeasureFromPolygon(poly: google.maps.Polygon) {
     const path = poly.getPath();
-    const len = path.getLength();
-    if (len < 3) {
+    if (path.getLength() < 3) {
       setMeasure(null);
       return;
     }
@@ -104,13 +112,66 @@ export default function RoofMeasureMap() {
     });
   }
 
+  function bindPolygon(poly: google.maps.Polygon) {
+    if (polygonRef.current && polygonRef.current !== poly) {
+      polygonRef.current.setMap(null);
+    }
+    polygonRef.current = poly;
+    const path = poly.getPath();
+    path.addListener("set_at", () => updateMeasureFromPolygon(poly));
+    path.addListener("insert_at", () => updateMeasureFromPolygon(poly));
+    path.addListener("remove_at", () => updateMeasureFromPolygon(poly));
+    updateMeasureFromPolygon(poly);
+  }
+
+  function setPolygonFromRing(ring: [number, number][]) {
+    const map = mapRef.current;
+    if (!map || ring.length < 3) return;
+    let coords = ring.map(([lng, lat]) => ({ lng, lat }));
+    const first = coords[0];
+    const last = coords[coords.length - 1];
+    if (first.lng === last.lng && first.lat === last.lat) coords = coords.slice(0, -1);
+    if (polygonRef.current) {
+      polygonRef.current.setMap(null);
+      polygonRef.current = null;
+    }
+    const poly = new google.maps.Polygon({
+      ...POLYGON_STYLE,
+      paths: coords,
+      map,
+    });
+    bindPolygon(poly);
+    drawingManagerRef.current?.setDrawingMode(null);
+  }
+
   function clearPolygon() {
-    const poly = polygonRef.current;
-    if (poly) {
-      poly.setMap(null);
+    if (polygonRef.current) {
+      polygonRef.current.setMap(null);
       polygonRef.current = null;
     }
     setMeasure(null);
+  }
+
+  async function geocodeAddress(address: string) {
+    if (!mapboxToken) return null;
+    const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(
+      address,
+    )}.json?country=us&limit=1&access_token=${mapboxToken}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const feature = data.features?.[0];
+    if (!feature?.center) return null;
+    return feature as { place_name: string; center: [number, number] };
+  }
+
+  async function reverseGeocode(lng: number, lat: number) {
+    if (!mapboxToken) return null;
+    const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?types=address&limit=1&access_token=${mapboxToken}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return (data.features?.[0] as { place_name: string; center: [number, number] } | undefined) ?? null;
   }
 
   function goToMyLocation() {
@@ -122,92 +183,65 @@ export default function RoofMeasureMap() {
     }
     setErrorMsg("");
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         const latLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         map.setCenter(latLng);
         map.setZoom(20);
-        // Geocodificación inversa: obtener dirección y rellenar el campo
-        const geocoder = new google.maps.Geocoder();
-        geocoder.geocode({ location: latLng }, (results, status) => {
-          if (status === "OK" && results && results[0]) {
-            const addr = results[0].formatted_address || "";
-            setQuery(addr);
-            setSelectedPlace(addr);
-            try {
-              sessionStorage.setItem(
-                "br_last_place",
-                JSON.stringify({
-                  place_name: addr,
-                  center: [latLng.lng, latLng.lat],
-                })
-              );
-            } catch {}
+        try {
+          const rev = await reverseGeocode(latLng.lng, latLng.lat);
+          if (rev) {
+            setSelectedPlace(rev.place_name);
+            setQuery(rev.place_name);
+            sessionStorage.setItem(
+              "br_last_place",
+              JSON.stringify({ place_name: rev.place_name, center: rev.center }),
+            );
           }
-        });
+        } catch {
+          // la ubicación ya está en el mapa
+        }
       },
       () => setErrorMsg("No se pudo obtener tu ubicación (permiso o error)."),
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 8000 },
     );
   }
 
-  function applyPlaceToMap(place: google.maps.places.PlaceResult) {
+  async function searchExact() {
+    if (!query.trim()) return;
     const map = mapRef.current;
-    if (!map || !place.geometry?.location) return;
-    const addr = place.formatted_address || "";
-    setSelectedPlace(addr);
-    setQuery(addr);
-    const loc = place.geometry.location;
-    const viewport = place.geometry.viewport;
+    if (!map) return;
+    setSearching(true);
+    setErrorMsg("");
     try {
-      sessionStorage.setItem(
-        "br_last_place",
-        JSON.stringify({
-          place_name: addr,
-          center: [loc.lng(), loc.lat()],
-          bbox: viewport
-            ? [
-                viewport.getSouthWest().lng(),
-                viewport.getSouthWest().lat(),
-                viewport.getNorthEast().lng(),
-                viewport.getNorthEast().lat(),
-              ]
-            : undefined,
-        })
-      );
-    } catch {}
-    if (viewport) {
-      map.fitBounds(viewport, 70);
-      setTimeout(() => {
-        map.setCenter(loc);
-        map.setZoom(20);
-      }, 400);
-    } else {
-      map.setCenter(loc);
+      const result = await geocodeAddress(query.trim());
+      if (!result) {
+        setErrorMsg("No encontré esa dirección. Intenta con más detalle.");
+        return;
+      }
+      setSelectedPlace(result.place_name);
+      setQuery(result.place_name);
+      map.setCenter({ lng: result.center[0], lat: result.center[1] });
       map.setZoom(20);
+      try {
+        sessionStorage.setItem("br_last_place", JSON.stringify(result));
+      } catch {}
+    } catch {
+      setErrorMsg("Error al buscar la dirección.");
+    } finally {
+      setSearching(false);
     }
   }
 
-  function searchExact() {
+  function placeDetectionPin() {
     const map = mapRef.current;
-    if (!map || !query.trim()) return;
-    setSearching(true);
-    setErrorMsg("");
-    const geocoder = new google.maps.Geocoder();
-    geocoder.geocode({ address: query.trim(), region: "us" }, (results, status) => {
-      setSearching(false);
-      if (status === "OK" && results && results[0]) {
-        const place = results[0];
-        applyPlaceToMap({
-          formatted_address: place.formatted_address,
-          geometry: {
-            location: place.geometry?.location,
-            viewport: place.geometry?.viewport,
-          },
-        });
-      } else {
-        setErrorMsg("No encontré esa dirección. Intenta con más detalle.");
-      }
-    });
+    if (!map) return;
+    const c = map.getCenter();
+    if (!c) return;
+    setDetectionPin({ lng: c.lng(), lat: c.lat() });
+  }
+
+  function removeDetectionPin() {
+    setDetectionPin(null);
   }
 
   function copySummaryToClipboard() {
@@ -223,35 +257,157 @@ export default function RoofMeasureMap() {
       `  Planta (satélite): ${fmt(measure.areaFt2, 0)} ft²`,
       `  Pitch: ${pitchLabel}`,
       `  Techo real: ${fmt(roofingSummary.actualRoofAreaFt2, 0)} ft²`,
-      `  Squares: ${fmt(roofingSummary.squares, 2)} (a ordenar: ${fmt(roofingSummary.squaresWithWaste, 2)} con ${wastePercent}% desperdicio)`,
+      `  Squares: ${fmt(roofingSummary.squares, 2)} (a ordenar: ${fmt(
+        roofingSummary.squaresWithWaste,
+        2,
+      )} con ${wastePercent}% desperdicio)`,
       `  Perímetro: ${fmt(measure.perimeterFt, 0)} ft`,
       "",
       "Materiales sugeridos:",
       `  Bundles (tejas): ${roofingSummary.materials.bundlesShingles}`,
       `  Rollos underlayment: ${roofingSummary.materials.underlaymentRolls}`,
       `  Clavos: ${roofingSummary.materials.nailsLbs} lbs`,
-      `  Ridge cap: ${roofingSummary.materials.ridgeCapLinearFt} ft${ridgeOverrideNum != null ? " (medido)" : ""}`,
+      `  Ridge cap: ${roofingSummary.materials.ridgeCapLinearFt} ft${
+        ridgeOverrideNum != null ? " (medido)" : ""
+      }`,
       `  Drip edge: ${roofingSummary.materials.dripEdgeLinearFt} ft`,
       "",
-      "* Estimación por satélite (Google). Verificar en sitio.",
+      "* Estimación por satélite. Verificar en sitio.",
     ].join("\n");
     navigator.clipboard.writeText(text).then(
       () => {
         setSuccessMsg("Resumen copiado al portapapeles.");
         setTimeout(() => setSuccessMsg(""), 3000);
       },
-      () => setErrorMsg("No se pudo copiar.")
+      () => setErrorMsg("No se pudo copiar."),
     );
+  }
+
+  async function detectRoofAuto() {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const center = detectionPin
+      ? { lng: detectionPin.lng, lat: detectionPin.lat }
+      : map.getCenter();
+    if (!center) return;
+    const lng = "lng" in center && typeof center.lng === "function" ? center.lng() : Number(center.lng);
+    const lat = "lat" in center && typeof center.lat === "function" ? center.lat() : Number(center.lat);
+    const zoom = Math.min(22, Math.max(18, Math.round(map.getZoom() ?? 20)));
+    setDetectingRoof(true);
+    setErrorMsg("");
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("br_admin_token") : null;
+      const res = await fetch(`${API_BASE_URL}/roof-detection/detect`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ lng, lat, zoom, width: 640, height: 640 }),
+      });
+      if (!res.ok) {
+        if (res.status === 401) {
+          setErrorMsg("Sesión expirada. Inicia sesión de nuevo.");
+          return;
+        }
+        throw new Error((await res.text()) || "Error al detectar techo");
+      }
+      const data = await res.json();
+      const polygon = data?.polygon;
+      if (!polygon || !Array.isArray(polygon) || polygon.length < 3) {
+        setErrorMsg(
+          data?.message ??
+            "No se detectó un contorno. Coloca el pin sobre la casa y pulsa Detectar techo de nuevo.",
+        );
+        return;
+      }
+      setPolygonFromRing(polygon as [number, number][]);
+      setSuccessMsg(
+        data?.source === "building"
+          ? "Contorno del edificio. Ajusta las esquinas al borde del techo y elige la inclinación."
+          : "Contorno por el color del satélite. Revisa las esquinas antes de guardar.",
+      );
+      setTimeout(() => setSuccessMsg(""), 5000);
+    } catch (e) {
+      setErrorMsg((e as Error)?.message ?? "No se pudo detectar el techo.");
+    } finally {
+      setDetectingRoof(false);
+    }
+  }
+
+  async function downloadReportPdf() {
+    const address = selectedPlace || query.trim();
+    if (!address) {
+      setErrorMsg("Primero busca y selecciona una dirección.");
+      return;
+    }
+    if (!measure || !roofingSummary) {
+      setErrorMsg("Primero dibuja el polígono del techo.");
+      return;
+    }
+    setDownloadingPdf(true);
+    setErrorMsg("");
+    try {
+      const poly = polygonRef.current;
+      const ring = poly ? polygonCoords(poly) : undefined;
+      const polygon = ring && ring.length ? [...ring, ring[0]] : undefined;
+      const token = typeof window !== "undefined" ? localStorage.getItem("br_admin_token") : null;
+      const res = await fetch(`${API_BASE_URL}/roof-report/pdf`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          address,
+          measure,
+          roofingSummary: {
+            footprintFt2: roofingSummary.footprintFt2,
+            pitchKey: roofingSummary.pitchKey,
+            pitchMultiplier: roofingSummary.pitchMultiplier,
+            actualRoofAreaFt2: roofingSummary.actualRoofAreaFt2,
+            squares: roofingSummary.squares,
+            wastePercent: roofingSummary.wastePercent,
+            squaresWithWaste: roofingSummary.squaresWithWaste,
+            perimeterFt: roofingSummary.perimeterFt,
+            materials: roofingSummary.materials,
+          },
+          polygon,
+        }),
+      });
+      if (!res.ok) {
+        if (res.status === 401) {
+          setErrorMsg("Sesión expirada. Inicia sesión de nuevo.");
+          return;
+        }
+        throw new Error((await res.text()) || "Error al generar el informe");
+      }
+      const blob = await res.blob();
+      const disp = res.headers.get("Content-Disposition");
+      const filename = disp?.match(/filename="?([^"]+)"?/)?.[1] ?? "boys-roofing-report.pdf";
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setSuccessMsg("Informe PDF descargado.");
+      setTimeout(() => setSuccessMsg(""), 3000);
+    } catch (e) {
+      setErrorMsg((e as Error)?.message ?? "No se pudo descargar el informe PDF.");
+    } finally {
+      setDownloadingPdf(false);
+    }
   }
 
   async function saveMeasurement() {
     if (!selectedPlace && !query.trim()) {
-      setSuccessMsg("");
       setErrorMsg("Primero busca y selecciona una dirección.");
       return;
     }
     if (!measure) {
-      setSuccessMsg("");
       setErrorMsg("Primero dibuja el polígono del techo.");
       return;
     }
@@ -261,10 +417,8 @@ export default function RoofMeasureMap() {
       const poly = polygonRef.current;
       let polygonGeoJSON: { type: "Polygon"; coordinates: [number, number][][] } | null = null;
       if (poly) {
-        const path = poly.getPath();
-        const arr = path.getArray();
-        const coords = arr.map((ll) => [ll.lng(), ll.lat()] as [number, number]);
-        if (coords.length > 0) coords.push(coords[0]);
+        const coords = polygonCoords(poly);
+        if (coords.length) coords.push(coords[0]);
         polygonGeoJSON = { type: "Polygon", coordinates: [coords] };
       }
       const payload = {
@@ -281,9 +435,7 @@ export default function RoofMeasureMap() {
       sessionStorage.setItem(key, JSON.stringify(list.slice(0, 30)));
       setSuccessMsg("Medición guardada correctamente.");
       setTimeout(() => setSuccessMsg(""), 4000);
-    } catch (e) {
-      console.error(e);
-      setSuccessMsg("");
+    } catch {
       setErrorMsg("No se pudo guardar la medición.");
     } finally {
       setSaving(false);
@@ -292,34 +444,30 @@ export default function RoofMeasureMap() {
 
   useEffect(() => {
     if (!mapElRef.current || !apiKey) {
-      if (!apiKey) setErrorMsg("Falta NEXT_PUBLIC_GOOGLE_MAPS_API_KEY en .env.local");
+      if (!apiKey) setErrorMsg("Falta NEXT_PUBLIC_GOOGLE_MAPS_API_KEY.");
       return;
     }
 
-    setOptions({
-      key: apiKey,
-      v: "weekly",
-    });
-
+    setOptions({ key: apiKey, v: "weekly" });
     let drawingManager: google.maps.drawing.DrawingManager | null = null;
+    let cancelled = false;
 
     (async () => {
       try {
         await importLibrary("geometry");
-        await importLibrary("places");
         const { Map } = await importLibrary("maps");
         const { DrawingManager } = await importLibrary("drawing");
+        if (cancelled || !mapElRef.current) return;
 
-        const map = new Map(mapElRef.current!, {
-          center: { lat: 30.2672, lng: -97.7431 },
-          zoom: 18,
+        const map = new Map(mapElRef.current, {
+          center: { lat: 30.0802, lng: -94.1266 },
+          zoom: 19,
           mapTypeId: "hybrid",
           mapTypeControl: true,
-          mapTypeControlOptions: { style: google.maps.MapTypeControlStyle.DROPDOWN_MENU },
           streetViewControl: false,
           fullscreenControl: true,
           zoomControl: true,
-          scaleControl: true,
+          tilt: 0,
         });
         mapRef.current = map;
 
@@ -330,34 +478,24 @@ export default function RoofMeasureMap() {
             position: google.maps.ControlPosition.TOP_LEFT,
             drawingModes: [google.maps.drawing.OverlayType.POLYGON],
           },
-          polygonOptions: {
-            fillColor: "#BA181B",
-            fillOpacity: 0.35,
-            strokeWeight: 2,
-            strokeColor: "#E5383B",
-            editable: true,
-            draggable: true,
-          },
+          polygonOptions: POLYGON_STYLE,
         });
         drawingManager.setMap(map);
         drawingManagerRef.current = drawingManager;
 
         google.maps.event.addListener(drawingManager, "polygoncomplete", (poly: google.maps.Polygon) => {
-          if (polygonRef.current) {
-            polygonRef.current.setMap(null);
-          }
-          polygonRef.current = poly;
-          updateMeasureFromPolygon(poly);
-          poly.getPath().addListener("set_at", () => updateMeasureFromPolygon(poly));
-          poly.getPath().addListener("insert_at", () => updateMeasureFromPolygon(poly));
-          poly.getPath().addListener("remove_at", () => updateMeasureFromPolygon(poly));
+          bindPolygon(poly);
+          drawingManager?.setDrawingMode(null);
         });
 
         try {
           const last = sessionStorage.getItem("br_last_place");
           if (last) {
             const parsed = JSON.parse(last) as { place_name?: string; center?: [number, number] };
-            if (parsed.place_name) setSelectedPlace(parsed.place_name);
+            if (parsed.place_name) {
+              setSelectedPlace(parsed.place_name);
+              setQuery(parsed.place_name);
+            }
             if (parsed.center) {
               map.setCenter({ lng: parsed.center[0], lat: parsed.center[1] });
               map.setZoom(20);
@@ -368,79 +506,93 @@ export default function RoofMeasureMap() {
         setMapReady(true);
       } catch (err) {
         console.error("Error loading Google Maps:", err);
-        setErrorMsg("Error al cargar el mapa. Revisa tu API key y APIs habilitadas.");
+        setErrorMsg(
+          "Google rechazó la clave en esta dirección. En Credenciales agrega este sitio, o abre Medir techo en www.boysroofing.company.",
+        );
       }
     })();
 
     return () => {
-      if (drawingManagerRef.current) drawingManagerRef.current.setMap(null);
-      if (polygonRef.current) polygonRef.current.setMap(null);
-      if (mapRef.current) mapRef.current = null;
+      cancelled = true;
+      drawingManager?.setMap(null);
+      polygonRef.current?.setMap(null);
+      pinMarkerRef.current?.setMap(null);
+      mapRef.current = null;
       setMapReady(false);
     };
   }, [apiKey]);
 
   useEffect(() => {
-    if (!mapReady || !searchInputRef.current || !window.google?.maps?.places) return;
-    const autocomplete = new window.google.maps.places.Autocomplete(searchInputRef.current, {
-      types: ["address"],
-      componentRestrictions: { country: "us" },
-      fields: ["formatted_address", "geometry"],
-    });
-    autocomplete.addListener("place_changed", () => {
-      const place = autocomplete.getPlace();
-      if (place.geometry?.location) applyPlaceToMap(place);
-    });
-    autocompleteRef.current = autocomplete;
-    return () => {
-      if (autocompleteRef.current) window.google.maps.event.clearInstanceListeners(autocompleteRef.current);
-      autocompleteRef.current = null;
-    };
-  }, [mapReady]);
-
-  useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    map.setMapTypeId(mapType);
-  }, [mapType]);
+    if (!map || !mapReady) return;
+    pinMarkerRef.current?.setMap(null);
+    pinMarkerRef.current = null;
+    if (!detectionPin) return;
+    const marker = new google.maps.Marker({
+      map,
+      position: { lng: detectionPin.lng, lat: detectionPin.lat },
+      draggable: true,
+      title: "Pin de detección",
+    });
+    marker.addListener("dragend", () => {
+      const pos = marker.getPosition();
+      if (!pos) return;
+      setDetectionPin({ lng: pos.lng(), lat: pos.lat() });
+    });
+    pinMarkerRef.current = marker;
+    return () => {
+      marker.setMap(null);
+    };
+  }, [mapReady, detectionPin?.lng, detectionPin?.lat]);
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs text-br-white/60">
-              Busca una dirección, dibuja el polígono del techo y guarda la medición.
-            </p>
-            <label className="flex items-center gap-2 text-xs text-br-white/60">
-              <span>Mapa:</span>
-              <select
-                value={mapType}
-                onChange={(e) => setMapType(e.target.value as "satellite" | "hybrid")}
-                className="rounded-lg border border-br-smoke-light bg-br-carbon px-2 py-1.5 text-xs text-br-pearl focus:ring-1 focus:ring-br-red-main"
-                aria-label="Tipo de mapa"
-              >
-                <option value="hybrid">Satélite + etiquetas</option>
-                <option value="satellite">Satélite solo</option>
-              </select>
-            </label>
-          </div>
-
+          <p className="text-xs text-br-white/60">
+            Busca la dirección, pon el pin en la casa y pulsa Detectar techo. Luego ajusta las esquinas.
+          </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className="inline-flex items-center gap-2 rounded-full border border-br-smoke-light bg-br-smoke/40 px-4 py-2 text-xs font-medium text-br-pearl hover:bg-br-smoke-light/60 transition"
               onClick={goToMyLocation}
-              aria-label="Ir a mi ubicación"
+              disabled={!mapReady}
             >
               <MapPinIcon className="h-4 w-4" />
               Mi ubicación
             </button>
             <button
               type="button"
+              disabled={!mapReady}
+              className="inline-flex items-center gap-2 rounded-full border border-amber-500/60 bg-amber-500/20 px-4 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/30 transition"
+              onClick={placeDetectionPin}
+            >
+              <MapPinIcon className="h-4 w-4" />
+              Colocar pin en la casa
+            </button>
+            {detectionPin && (
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-full border border-br-smoke-light bg-br-smoke/40 px-4 py-2 text-xs font-medium text-br-pearl hover:bg-br-smoke-light/60 transition"
+                onClick={removeDetectionPin}
+              >
+                Quitar pin
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!mapReady || detectingRoof}
+              className="inline-flex items-center gap-2 rounded-full border border-br-red-main/50 bg-br-red-main/10 px-4 py-2 text-xs font-medium text-br-red-light hover:bg-br-red-main/20 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              onClick={detectRoofAuto}
+            >
+              <SparklesIcon className="h-4 w-4" />
+              {detectingRoof ? "Detectando…" : "Detectar techo"}
+            </button>
+            <button
+              type="button"
               className="inline-flex items-center gap-2 rounded-full border border-br-smoke-light bg-br-smoke/40 px-4 py-2 text-xs font-medium text-br-pearl hover:bg-br-smoke-light/60 transition"
               onClick={clearPolygon}
-              aria-label="Limpiar polígono"
             >
               <TrashIcon className="h-4 w-4" />
               Limpiar
@@ -450,7 +602,6 @@ export default function RoofMeasureMap() {
               disabled={!measure || !roofingSummary}
               className="inline-flex items-center gap-2 rounded-full border border-br-smoke-light bg-br-smoke/40 px-4 py-2 text-xs font-medium text-br-pearl hover:bg-br-smoke-light/60 disabled:opacity-50 disabled:cursor-not-allowed transition"
               onClick={copySummaryToClipboard}
-              aria-label="Copiar resumen"
             >
               <ClipboardDocumentIcon className="h-4 w-4" />
               Copiar resumen
@@ -460,17 +611,24 @@ export default function RoofMeasureMap() {
               disabled={saving}
               className="inline-flex items-center gap-2 rounded-full bg-br-red-main px-5 py-2 text-xs font-semibold text-white hover:bg-br-red-light disabled:opacity-60 disabled:cursor-not-allowed transition"
               onClick={saveMeasurement}
-              aria-label="Guardar medición"
             >
               <DocumentArrowDownIcon className="h-4 w-4" />
               {saving ? "Guardando..." : "Guardar"}
+            </button>
+            <button
+              type="button"
+              disabled={!measure || !roofingSummary || downloadingPdf}
+              className="inline-flex items-center gap-2 rounded-full border border-br-red-main/60 bg-br-red-main/10 px-5 py-2 text-xs font-semibold text-br-red-light hover:bg-br-red-main/20 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              onClick={downloadReportPdf}
+            >
+              <DocumentTextIcon className="h-4 w-4" />
+              {downloadingPdf ? "Generando PDF…" : "Informe PDF"}
             </button>
           </div>
         </div>
 
         <div className="flex flex-col gap-2 md:flex-row">
           <input
-            ref={searchInputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -480,7 +638,7 @@ export default function RoofMeasureMap() {
                 searchExact();
               }
             }}
-            placeholder='Ej: "123 Main St, Austin, TX 78701"'
+            placeholder='Ej: "123 Main St, Beaumont, TX 77701"'
             className="w-full rounded-lg bg-br-carbon border border-br-smoke-light px-3 py-2 text-sm text-br-pearl placeholder:text-br-white/40"
           />
           <button
@@ -488,7 +646,6 @@ export default function RoofMeasureMap() {
             onClick={searchExact}
             disabled={searching || !query.trim()}
             className="inline-flex items-center gap-2 rounded-lg bg-br-red-main px-4 py-2 text-sm font-semibold text-white hover:bg-br-red-light disabled:opacity-60 disabled:cursor-not-allowed transition"
-            aria-label="Buscar dirección"
           >
             <MagnifyingGlassIcon className="h-4 w-4" />
             {searching ? "Buscando..." : "Buscar"}
@@ -501,7 +658,10 @@ export default function RoofMeasureMap() {
           </div>
         )}
         {successMsg && (
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-br-white/90 inline-flex items-center gap-2" role="status">
+          <div
+            className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-br-white/90 inline-flex items-center gap-2"
+            role="status"
+          >
             <CheckCircleIcon className="h-5 w-5 text-emerald-400 shrink-0" />
             {successMsg}
           </div>
@@ -509,10 +669,9 @@ export default function RoofMeasureMap() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <div
-          className="h-[560px] w-full rounded-2xl border border-br-smoke-light overflow-hidden bg-br-smoke/20"
-          ref={mapElRef}
-        />
+        <div className="h-[560px] w-full rounded-2xl border border-br-smoke-light overflow-hidden bg-br-smoke/20">
+          <div ref={mapElRef} className="w-full h-full" />
+        </div>
 
         <aside className="rounded-2xl border border-br-smoke-light bg-br-carbon/60 p-4 shadow-inner overflow-y-auto max-h-[560px]">
           <h3 className="text-sm font-semibold text-br-pearl border-b border-br-smoke-light pb-2">
@@ -528,7 +687,8 @@ export default function RoofMeasureMap() {
           {!measure ? (
             <div className="mt-4 rounded-lg border border-dashed border-br-smoke-light/60 bg-br-smoke/20 p-4 text-center">
               <p className="text-xs text-br-white/50">
-                Usa el ícono de polígono (arriba izquierda del mapa) para dibujar el techo. Luego podrás editar los vértices.
+                Pon el pin en el centro de la casa y pulsa Detectar techo. El polígono se puede corregir arrastrando las
+                esquinas.
               </p>
             </div>
           ) : (
@@ -541,7 +701,9 @@ export default function RoofMeasureMap() {
                   className="w-full rounded-lg bg-br-smoke border border-br-smoke-light px-2 py-1.5 text-xs text-br-pearl focus:ring-1 focus:ring-br-red-main"
                 >
                   {PITCH_OPTIONS.map((p) => (
-                    <option key={p.value} value={p.value}>{p.label}</option>
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -553,12 +715,16 @@ export default function RoofMeasureMap() {
                   className="w-full rounded-lg bg-br-smoke border border-br-smoke-light px-2 py-1.5 text-xs text-br-pearl focus:ring-1 focus:ring-br-red-main"
                 >
                   {WASTE_OPTIONS.map((w) => (
-                    <option key={w.value} value={w.value}>{w.label}</option>
+                    <option key={w.value} value={w.value}>
+                      {w.label}
+                    </option>
                   ))}
                 </select>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-br-white/50 mb-1.5">Cumbrera / ridge (ft) — opcional</p>
+                <p className="text-[10px] uppercase tracking-wider text-br-white/50 mb-1.5">
+                  Cumbrera / ridge (ft) — opcional
+                </p>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -574,7 +740,9 @@ export default function RoofMeasureMap() {
                   <div className="rounded-lg bg-br-red-main/15 border border-br-red-main/30 px-3 py-2.5">
                     <p className="text-[10px] uppercase tracking-wider text-br-white/50">Squares (a ordenar)</p>
                     <p className="text-2xl font-bold text-br-red-main">{fmt(roofingSummary.squaresWithWaste, 2)}</p>
-                    <p className="text-[10px] text-br-white/50 mt-0.5">{fmt(roofingSummary.squares, 2)} sin desperdicio</p>
+                    <p className="text-[10px] text-br-white/50 mt-0.5">
+                      {fmt(roofingSummary.squares, 2)} sin desperdicio
+                    </p>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="rounded bg-br-smoke/40 px-2 py-1.5">
@@ -583,7 +751,9 @@ export default function RoofMeasureMap() {
                     </div>
                     <div className="rounded bg-br-smoke/40 px-2 py-1.5">
                       <span className="text-br-white/50">Techo real (ft²)</span>
-                      <span className="block font-semibold text-br-pearl">{fmt(roofingSummary.actualRoofAreaFt2, 0)}</span>
+                      <span className="block font-semibold text-br-pearl">
+                        {fmt(roofingSummary.actualRoofAreaFt2, 0)}
+                      </span>
                     </div>
                     <div className="rounded bg-br-smoke/40 px-2 py-1.5 col-span-2">
                       <span className="text-br-white/50">Perímetro (drip edge)</span>
@@ -595,14 +765,29 @@ export default function RoofMeasureMap() {
                       <CubeIcon className="h-3.5 w-3.5" /> Materiales sugeridos
                     </p>
                     <ul className="space-y-1.5 text-xs text-br-pearl">
-                      <li className="flex justify-between"><span>Bundles (tejas)</span><span className="font-semibold">{roofingSummary.materials.bundlesShingles}</span></li>
-                      <li className="flex justify-between"><span>Rollos underlayment</span><span className="font-semibold">{roofingSummary.materials.underlaymentRolls}</span></li>
-                      <li className="flex justify-between"><span>Clavos (lbs)</span><span className="font-semibold">{roofingSummary.materials.nailsLbs}</span></li>
-                      <li className="flex justify-between"><span>Ridge cap (ft)</span><span className="font-semibold">{roofingSummary.materials.ridgeCapLinearFt}</span></li>
-                      <li className="flex justify-between"><span>Drip edge (ft)</span><span className="font-semibold">{roofingSummary.materials.dripEdgeLinearFt}</span></li>
+                      <li className="flex justify-between">
+                        <span>Bundles (tejas)</span>
+                        <span className="font-semibold">{roofingSummary.materials.bundlesShingles}</span>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Rollos underlayment</span>
+                        <span className="font-semibold">{roofingSummary.materials.underlaymentRolls}</span>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Clavos (lbs)</span>
+                        <span className="font-semibold">{roofingSummary.materials.nailsLbs}</span>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Ridge cap (ft)</span>
+                        <span className="font-semibold">{roofingSummary.materials.ridgeCapLinearFt}</span>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Drip edge (ft)</span>
+                        <span className="font-semibold">{roofingSummary.materials.dripEdgeLinearFt}</span>
+                      </li>
                     </ul>
                   </div>
-                  <p className="text-[11px] text-br-white/45">* Planta desde satélite (Google). Verificar en sitio.</p>
+                  <p className="text-[11px] text-br-white/45">* Planta desde satélite. Verificar en sitio.</p>
                 </>
               )}
             </div>
