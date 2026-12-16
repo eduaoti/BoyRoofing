@@ -18,7 +18,7 @@ export default function MeasurePage() {
             Medir techo
           </h1>
           <p className="mt-1 text-sm text-br-white/60">
-            Traza el contorno del techo en vista satélite para calcular área, perímetro y squares.
+            Coloca el pin en la casa. El contorno sale de la huella del edificio y, si no hay, del color del techo. Ajusta las esquinas y la inclinación.
           </p>
           <div className="mt-3 flex flex-wrap gap-4 text-xs text-br-white/50">
             <span className="flex items-center gap-1.5">
@@ -27,7 +27,7 @@ export default function MeasurePage() {
             </span>
             <span className="flex items-center gap-1.5">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-br-red-main/20 text-br-red-main font-semibold">2</span>
-              <PencilSquareIcon className="h-4 w-4" /> Dibujar polígono
+              <PencilSquareIcon className="h-4 w-4" /> Detectar techo
             </span>
             <span className="flex items-center gap-1.5">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-br-red-main/20 text-br-red-main font-semibold">3</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import useReveal from "@/hooks/useReveal";
 import { getMapProjects, type MapProject } from "@/lib/projects";
 import { translateText } from "@/lib/translate";
 
@@ -59,6 +60,7 @@ export default function GoldenTriangleMap({ lang = "es" }: { lang?: "es" | "en" 
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const texts = MAP_TEXTS[lang];
+  const revealRef = useReveal();
 
   useEffect(() => {
     getMapProjects().then(setProjects).catch(() => setProjects([]));
@@ -263,16 +265,16 @@ export default function GoldenTriangleMap({ lang = "es" }: { lang?: "es" | "en" 
   }, [loaded, projects, displayProjects, lang]);
 
   return (
-    <section className="home-section-dark border-b border-white/5 py-10 sm:py-16 md:py-20">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 w-full min-w-0">
-        <h2 className="page-h2 text-br-red-light text-center mb-2">
+    <section className="home-section-dark border-b border-[#e4d2c0] py-10 sm:py-16 md:py-20">
+      <div ref={revealRef} className="reveal max-w-6xl mx-auto px-4 sm:px-6 w-full min-w-0">
+        <h2 className="page-h2 text-[#1a1a1a] mb-2">
           {texts.title}
         </h2>
-        <p className="text-center text-br-pearl text-sm md:text-base max-w-2xl mx-auto mb-6 sm:mb-8">
+        <p className="text-[#5c5854] text-sm md:text-base max-w-2xl mb-6 sm:mb-8">
           {texts.description}
         </p>
 
-        <div className="rounded-xl sm:rounded-2xl overflow-hidden border border-white/10 bg-black/40 aspect-[16/10] min-h-[220px] sm:min-h-[280px] md:min-h-[320px] relative w-full">
+        <div className="overflow-hidden rounded-3xl border border-[#e4d2c0] bg-[#2a1618] aspect-[16/10] min-h-[220px] sm:min-h-[280px] md:min-h-[320px] relative w-full">
           {error ? (
             <div className="absolute inset-0 flex items-center justify-center text-br-pearl p-6 text-center text-sm">
               {error}

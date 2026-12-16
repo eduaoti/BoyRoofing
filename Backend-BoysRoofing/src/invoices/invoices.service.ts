@@ -90,13 +90,32 @@ export class InvoicesService {
   }
 
   /**
-   * Genera el PDF del invoice con diseño profesional (marco, cabecera, bloques).
+   * PDF del invoice. El marco, la franja y el pie se dibujan en cada hoja,
+   * también cuando la descripción ocupa más de una página.
    */
   private generateInvoicePdf(quote: any, invoice: any): Promise<Buffer> {
     return new Promise((resolve, reject) => {
+      const PAGE_W = 612;
+      const PAGE_H = 792;
+      const LEFT = 42;
+      const RIGHT = PAGE_W - 42;
+      const WIDTH = RIGHT - LEFT;
+      const TOP = 54;
+      const BOTTOM = 734;
+
+      const wine = '#5C1E24';
+      const red = '#8F1D1F';
+      const ink = '#2A1618';
+      const cream = '#F8F0E6';
+      const ivory = '#FFFDF9';
+      const line = '#E4D2C0';
+      const text = '#241816';
+      const muted = '#5C534C';
+
       const doc = new PDFDocument({
         size: 'LETTER',
-        margin: 40,
+        margins: { top: TOP, bottom: PAGE_H - BOTTOM, left: LEFT, right: 42 },
+        bufferPages: true,
       });
 
       const chunks: Buffer[] = [];
@@ -104,307 +123,291 @@ export class InvoicesService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', (err) => reject(err));
 
-      const pageWidth = 612;
-      const margin = 40;
-      const contentWidth = pageWidth - margin * 2;
-      const leftX = margin;
-      const rightEdge = pageWidth - margin;
-      const brandDark = '#161A1D';
-      const brandRed = '#BA181B';
-      const grayBg = '#f2f2f2';
-      const grayBorder = '#e0e0e0';
-      const grayText = '#4a4a4a';
-      const darkText = '#1a1a1a';
-      const radius = 10;
+      const money = (n: unknown) =>
+        Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+      const invoiceDate = invoice.invoiceDate instanceof Date ? invoice.invoiceDate : new Date(invoice.invoiceDate);
+      const dateSrc =
+        invoiceDate instanceof Date &&
+        !Number.isNaN(invoiceDate.getTime()) &&
+        invoiceDate.getUTCHours() === 0 &&
+        invoiceDate.getUTCMinutes() === 0
+          ? new Date(invoiceDate.getUTCFullYear(), invoiceDate.getUTCMonth(), invoiceDate.getUTCDate())
+          : invoiceDate;
+      const dateStr = !(dateSrc instanceof Date) || Number.isNaN(dateSrc.getTime())
+        ? ''
+        : dateSrc.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 
-      // ==========================
-      // MARCO EXTERIOR (color de la página: carbon/smoke)
-      // ==========================
-      const frameInset = 8;
-      doc
-        .lineWidth(1.5)
-        .strokeColor(brandDark)
-        .roundedRect(frameInset, frameInset, pageWidth - frameInset * 2, 792 - frameInset * 2, radius)
-        .stroke();
+      const write = (value: string, x: number, y: number, opts: PDFKit.Mixins.TextOptions = {}) => {
+        doc.text(String(value ?? ''), x, y, { lineBreak: false, ...opts });
+      };
 
-      // ==========================
-      // CABECERA (mismo oscuro que la web: br-smoke)
-      // ==========================
-      const headerH = 72;
-      const headerTop = margin;
-      doc
-        .fillColor(brandDark)
-        .roundedRect(leftX, headerTop, contentWidth, headerH, radius)
-        .fill();
+      const wrapLines = (value: string, width: number): string[] => {
+        const lines: string[] = [];
+        for (const para of String(value || '').split(/\n/)) {
+          const words = para.split(/\s+/).filter(Boolean);
+          if (!words.length) {
+            lines.push('');
+            continue;
+          }
+          let current = '';
+          for (const word of words) {
+            const trial = current ? `${current} ${word}` : word;
+            if (doc.widthOfString(trial) <= width) current = trial;
+            else {
+              if (current) lines.push(current);
+              current = word;
+            }
+          }
+          if (current) lines.push(current);
+        }
+        return lines.length ? lines : ['—'];
+      };
 
-      // Logo sobre fondo claro para que se distinga en cabecera oscura
+      const paintPageChrome = (pageIndex: number, pageCount: number) => {
+        const savedY = doc.y;
+        const bottomMargin = doc.page.margins.bottom;
+        doc.page.margins.bottom = 0;
+        doc.save();
+
+        doc.rect(0, 0, PAGE_W, 8).fill(red);
+        doc.rect(0, 0, 8, PAGE_H).fill(wine);
+        doc.lineWidth(1.25).strokeColor(wine).rect(16, 16, PAGE_W - 32, PAGE_H - 32).stroke();
+        doc.lineWidth(0.6).strokeColor(line).rect(20, 20, PAGE_W - 40, PAGE_H - 40).stroke();
+
+        doc.rect(16, PAGE_H - 36, PAGE_W - 32, 20).fill(ink);
+        doc.font('Helvetica').fontSize(8).fillColor('#F3E6D6');
+        write("Boy's Roofing   ·   409-868-8853   ·   services@boysroofing.company", 28, PAGE_H - 29, {
+          width: 420,
+        });
+        doc.font('Helvetica').fontSize(8).fillColor('#F3E6D6');
+        write(`Page ${pageIndex} of ${pageCount}`, PAGE_W - 118, PAGE_H - 29, { width: 86, align: 'right' });
+
+        if (pageIndex > 1) {
+          doc.font('Helvetica-Bold').fontSize(9).fillColor(wine);
+          write("BOY'S ROOFING", LEFT, 28);
+          doc.font('Helvetica').fontSize(9).fillColor(muted);
+          write(`Invoice ${invoice.invoiceNumber || ''}   ·   continued`, LEFT + 118, 28, { width: 280 });
+        }
+
+        doc.restore();
+        doc.page.margins.bottom = bottomMargin;
+        doc.y = savedY;
+      };
+
+      const card = (x: number, y: number, w: number, h: number) => {
+        doc.save();
+        doc.fillColor(ivory).roundedRect(x, y, w, h, 8).fill();
+        doc.lineWidth(1).strokeColor(line).roundedRect(x, y, w, h, 8).stroke();
+        doc.restore();
+      };
+
+      // Cabecera
+      doc.save();
+      doc.fillColor(ink).roundedRect(LEFT, TOP, WIDTH, 78, 10).fill();
+      doc.roundedRect(LEFT, TOP, WIDTH, 78, 10).clip();
+      doc.rect(LEFT, TOP, 6, 78).fill(red);
+      doc.restore();
+
       const logoPath = 'src/assets/boys-roofing-logo.png';
-      const logoX = rightEdge - 72;
-      const logoY = headerTop + 6;
-      const logoSize = 60;
       try {
         if (fs.existsSync(logoPath)) {
-          doc
-            .fillColor('#ffffff')
-            .circle(logoX + logoSize / 2, logoY + logoSize / 2, logoSize / 2 + 2)
-            .fill();
-          doc
-            .lineWidth(0.5)
-            .strokeColor(grayBorder)
-            .circle(logoX + logoSize / 2, logoY + logoSize / 2, logoSize / 2 + 2)
-            .stroke();
-          doc.image(logoPath, logoX, logoY, { width: logoSize, height: logoSize });
+          doc.save();
+          doc.fillColor('#ffffff').circle(RIGHT - 40, TOP + 39, 26).fill();
+          doc.restore();
+          doc.image(logoPath, RIGHT - 62, TOP + 17, { width: 44, height: 44 });
         }
       } catch {
-        // sin logo si falla
+        // el invoice sigue sin el logo
       }
 
-      // Título y contacto en blanco sobre la barra
-      doc
-        .fontSize(20)
-        .fillColor('#ffffff')
-        .text("BOY'S ROOFING", leftX, headerTop + 14, {
-          width: contentWidth - 80,
-          align: 'center',
+      doc.font('Helvetica').fontSize(9).fillColor('#E7C3B4');
+      write('ROOFING ESTIMATE', LEFT + 22, TOP + 16, { width: WIDTH - 100 });
+      doc.font('Helvetica-Bold').fontSize(20).fillColor('#FFFDF9');
+      write("Boy's Roofing", LEFT + 22, TOP + 32, { width: WIDTH - 100 });
+      doc.font('Helvetica').fontSize(9).fillColor('#F3E6D6');
+      write('409-868-8853    ·    services@boysroofing.company', LEFT + 22, TOP + 56, { width: WIDTH - 100 });
+
+      let y = TOP + 96;
+      const billW = 312;
+      const metaW = WIDTH - billW - 12;
+      const metaX = LEFT + billW + 12;
+
+      const billName = String(invoice.billTo || quote.name || '—');
+      const cityLine = `${invoice.city || ''}${invoice.city && invoice.state ? ', ' : ''}${invoice.state || ''} ${invoice.zip || ''}`.trim();
+      const billLines = [billName, invoice.address || '', cityLine, invoice.phone ? `Phone  ${invoice.phone}` : ''].filter(
+        (line) => String(line).trim(),
+      );
+      doc.font('Helvetica').fontSize(10);
+      const billH = Math.max(92, 36 + billLines.length * 15);
+
+      card(LEFT, y, billW, billH);
+      doc.save();
+      doc.roundedRect(LEFT, y, billW, billH, 8).clip();
+      doc.rect(LEFT, y, 5, billH).fill(red);
+      doc.restore();
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(red);
+      write('BILL TO', LEFT + 16, y + 12);
+      doc.font('Helvetica').fontSize(10).fillColor(text);
+      billLines.forEach((lineText, i) => {
+        write(String(lineText), LEFT + 16, y + 30 + i * 15, { width: billW - 30 });
+      });
+
+      card(metaX, y, metaW, billH);
+      const metaRows: [string, string][] = [
+        ['INVOICE', String(invoice.invoiceNumber || '—')],
+        ['DATE', dateStr || '—'],
+        ['PHONE', String(invoice.phone || '—')],
+      ];
+      metaRows.forEach((row, i) => {
+        const rowY = y + 14 + i * 24;
+        doc.font('Helvetica-Bold').fontSize(8).fillColor(red);
+        write(row[0], metaX + 14, rowY, { width: metaW - 28 });
+        doc.font('Helvetica').fontSize(11).fillColor(text);
+        write(row[1], metaX + 14, rowY + 11, { width: metaW - 28 });
+      });
+
+      y += billH + 14;
+      const property = String(invoice.propertyLocation || quote.propertyLocation || '—');
+      doc.font('Helvetica').fontSize(10);
+      const propertyLines = wrapLines(property, WIDTH - 28).slice(0, 4);
+      const propH = 28 + propertyLines.length * 13;
+      card(LEFT, y, WIDTH, propH);
+      doc.save();
+      doc.roundedRect(LEFT, y, WIDTH, propH, 8).clip();
+      doc.rect(LEFT, y, WIDTH, 4).fill(wine);
+      doc.restore();
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(red);
+      write('PROPERTY', LEFT + 14, y + 12);
+      doc.font('Helvetica').fontSize(10).fillColor(text);
+      propertyLines.forEach((lineText, i) => write(lineText, LEFT + 14, y + 26 + i * 13, { width: WIDTH - 28 }));
+      y += propH + 16;
+
+      // Tabla. Cada página cierra su propio marco.
+      const colDate = 78;
+      const colPrice = 88;
+      const descX = LEFT + colDate + 8;
+      const descW = WIDTH - colDate - colPrice - 20;
+      const lineH = 16;
+      doc.font('Helvetica').fontSize(9);
+      const descLines = wrapLines(String(invoice.description || '—'), descW);
+
+      const drawTableHeader = (top: number) => {
+        doc.save();
+        doc.fillColor(wine).rect(LEFT, top, WIDTH, 22).fill();
+        doc.restore();
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('#FFFDF9');
+        write('DATE', LEFT + 10, top + 7);
+        write('DESCRIPTION', descX, top + 7);
+        write('PRICE', RIGHT - colPrice, top + 7, { width: colPrice - 10, align: 'right' });
+      };
+
+      const closeTable = (top: number, bottom: number) => {
+        doc.save();
+        doc.lineWidth(1).strokeColor(wine).rect(LEFT, top, WIDTH, bottom - top).stroke();
+        doc.restore();
+      };
+
+      let lineIndex = 0;
+      let firstPage = true;
+      let pagesUsed = 1;
+      while (lineIndex < descLines.length && pagesUsed < 12) {
+        if (y + 22 + lineH + 8 > BOTTOM) {
+          doc.addPage();
+          y = TOP;
+          firstPage = false;
+        }
+        const tableTop = y;
+        drawTableHeader(y);
+        y += 22;
+        const room = Math.max(1, Math.floor((BOTTOM - 8 - y) / lineH));
+        const slice = descLines.slice(lineIndex, lineIndex + room);
+        if (!slice.length) break;
+        slice.forEach((lineText, i) => {
+          const rowY = y + i * lineH;
+          if (i % 2 === 0) {
+            doc.save();
+            doc.fillColor(cream).rect(LEFT + 0.5, rowY - 1, WIDTH - 1, lineH).fill();
+            doc.restore();
+          }
+          doc.font('Helvetica').fontSize(9).fillColor(text);
+          if (firstPage && lineIndex === 0 && i === 0) {
+            write(dateStr, LEFT + 10, rowY + 1, { width: colDate - 8 });
+            doc.font('Helvetica').fontSize(9).fillColor(text);
+            write(money(invoice.price), RIGHT - colPrice, rowY + 1, { width: colPrice - 10, align: 'right' });
+          }
+          write(lineText, descX, rowY + 1, { width: descW });
         });
-      doc
-        .fontSize(9)
-        .fillColor('#e8eef4')
-        .text('409-868-8853  •  services@boysroofing.company', leftX, headerTop + 42, {
-          width: contentWidth - 80,
-          align: 'center',
-        });
+        y += slice.length * lineH + 12;
+        closeTable(tableTop, y);
+        lineIndex += slice.length;
+        if (lineIndex < descLines.length) {
+          doc.addPage();
+          y = TOP;
+          firstPage = false;
+          pagesUsed += 1;
+        }
+      }
 
-      const headerBottomY = headerTop + headerH;
-      doc.y = headerBottomY + 18;
-
-      // ==========================
-      // INFORMACIÓN PRINCIPAL (bloques con fondo)
-      // ==========================
-      const rightX = 320;
-      const blockY = headerBottomY + 18;
-      const billToW = 260;
-      const billToH = 88;
-      const invoiceBoxW = 220;
-      const invoiceBoxH = 58;
-
-      // Fondo bloque "Bill to" (redondeado, altura suficiente para que no se corte el teléfono)
-      doc
-        .fillColor(grayBg)
-        .roundedRect(leftX, blockY, billToW, billToH, 6)
-        .fill();
-      doc
-        .lineWidth(0.5)
-        .strokeColor(grayBorder)
-        .roundedRect(leftX, blockY, billToW, billToH, 6)
-        .stroke();
-
-      doc
-        .fontSize(10)
-        .fillColor(brandDark)
-        .text('Bill to', leftX + 12, blockY + 10);
-      doc
-        .fontSize(10)
-        .fillColor(darkText)
-        .text(invoice.billTo || quote.name, leftX + 12, blockY + 24, { width: billToW - 24 })
-        .text(invoice.address || '', leftX + 12, blockY + 38, { width: billToW - 24 })
-        .text(`${invoice.city || ''}, ${invoice.state || ''} ${invoice.zip || ''}`.trim(), leftX + 12, blockY + 52, { width: billToW - 24 });
-      doc.text(`Phone: ${invoice.phone || ''}`, leftX + 12, blockY + 66, { width: billToW - 24 });
-
-      // Fondo bloque Invoice # / Date (derecha, redondeado)
-      doc
-        .fillColor(grayBg)
-        .roundedRect(rightEdge - invoiceBoxW, blockY, invoiceBoxW, invoiceBoxH, 6)
-        .fill();
-      doc
-        .strokeColor(grayBorder)
-        .roundedRect(rightEdge - invoiceBoxW, blockY, invoiceBoxW, invoiceBoxH, 6)
-        .stroke();
-
-      doc.fontSize(10).fillColor(brandDark).text('Invoice #', rightEdge - invoiceBoxW + 12, blockY + 10);
-      doc.fontSize(10).fillColor(darkText).text(String(invoice.invoiceNumber || ''), rightEdge - invoiceBoxW + 75, blockY + 10);
-      doc.fontSize(10).fillColor(brandDark).text('Date', rightEdge - invoiceBoxW + 12, blockY + 28);
-      doc
-        .fontSize(10)
-        .fillColor(darkText)
-        .text(
-          invoice.invoiceDate instanceof Date
-            ? invoice.invoiceDate.toLocaleDateString()
-            : new Date(invoice.invoiceDate).toLocaleDateString(),
-          rightEdge - invoiceBoxW + 75,
-          blockY + 28,
-        );
-      doc.fontSize(10).fillColor(brandDark).text('Phone', rightEdge - invoiceBoxW + 12, blockY + 46);
-      doc.fontSize(10).fillColor(darkText).text(String(invoice.phone || ''), rightEdge - invoiceBoxW + 75, blockY + 46);
-
-      doc.y = blockY + Math.max(billToH, invoiceBoxH) + 20;
-
-      // Property location (título, caja redondeada)
-      doc
-        .fontSize(10)
-        .fillColor(brandDark)
-        .text('Property location / roofing invoice', leftX, doc.y);
-      doc.y += 14;
-      const propBoxH = 32;
-      doc
-        .fillColor(grayBg)
-        .roundedRect(leftX, doc.y, contentWidth, propBoxH, 6)
-        .fill();
-      doc.strokeColor(grayBorder).roundedRect(leftX, doc.y, contentWidth, propBoxH, 6).stroke();
-      const propText = (invoice.propertyLocation || quote.propertyLocation || '—').slice(0, 200);
-      doc
-        .fontSize(9)
-        .fillColor(grayText)
-        .text(propText + (propText.length >= 200 ? '…' : ''), leftX + 10, doc.y + 8, {
-          width: contentWidth - 20,
-          height: propBoxH - 12,
-          ellipsis: true,
-        });
-      doc.y += propBoxH + 8;
-
-      // ==========================
-      // TABLA DESCRIPCIÓN / PRECIO (cabecera con color)
-      // ==========================
-      const tableStartY = doc.y;
-      const colDateW = 70;
-      const colDescX = leftX + colDateW + 10;
-      const colDescW = 350;
-      const colPriceX = rightEdge - 75;
-
-      doc
-        .fillColor(brandDark)
-        .roundedRect(leftX, tableStartY, contentWidth, 22, 6)
-        .fill();
-      doc
-        .fontSize(9)
-        .fillColor('#ffffff')
-        .text('Date', leftX + 8, tableStartY + 6);
-      doc.text('Description', colDescX, tableStartY + 6);
-      doc.text('Price', colPriceX, tableStartY + 6, { width: 70, align: 'right' });
-      doc
-        .lineWidth(0.5)
-        .strokeColor(grayBorder)
-        .roundedRect(leftX, tableStartY, contentWidth, 22, 6)
-        .stroke();
-
-      const rowY = tableStartY + 28;
-
-      const invoiceDateStr =
-        invoice.invoiceDate instanceof Date
-          ? invoice.invoiceDate.toLocaleDateString()
-          : new Date(invoice.invoiceDate).toLocaleDateString();
-
-      // Descripción completa: puede ocupar varias páginas
-      doc.fontSize(10).fillColor(darkText).text(invoiceDateStr, leftX + 8, rowY);
-      doc
-        .fontSize(9)
-        .fillColor(grayText)
-        .text(invoice.description || '—', colDescX, rowY, { width: colDescW });
-      const descBottomY = doc.y;
-      // Precio junto a la primera línea de la fila (misma altura que fecha/descripción)
-      doc
-        .fontSize(10)
-        .fillColor(darkText)
-        .text(`$${Number(invoice.price).toFixed(2)}`, colPriceX, rowY, {
-          width: 70,
-          align: 'right',
-        });
-      doc.y = descBottomY + 14;
-
-      // ==========================
-      // SUBTOTAL / OTHER / TOTAL + FIRMA + PIE (juntos al final)
-      // Medir espacio restante; si no alcanza, salto de página antes de dibujarlos.
-      // ==========================
-      const spaceForTotalsSignatureFooter = 220; // totales + firma + "Thank you"
-      const pageHeight = 792;
-      const bottomMargin = 50;
-      const spaceRemaining = pageHeight - bottomMargin - doc.y;
-      if (spaceRemaining < spaceForTotalsSignatureFooter) {
+      y += 16;
+      const totalsH = 168;
+      if (y + totalsH > BOTTOM) {
         doc.addPage();
-        doc.y = margin + 20;
+        y = TOP;
       }
-      const totalsX = rightEdge - 200;
-      let yTotals = doc.y;
 
-      doc
-        .moveTo(totalsX, yTotals)
-        .lineTo(rightEdge, yTotals)
-        .lineWidth(0.5)
-        .strokeColor(grayBorder)
-        .stroke();
-      yTotals += 8;
-      doc.fontSize(10).fillColor(grayText).text('Subtotal', totalsX, yTotals);
-      doc.text(`$${Number(invoice.subtotal).toFixed(2)}`, colPriceX, yTotals, { width: 70, align: 'right' });
-      yTotals += 14;
-      doc.fontSize(10).fillColor(grayText).text('Other', totalsX, yTotals);
-      doc.text(`$${Number(invoice.other ?? 0).toFixed(2)}`, colPriceX, yTotals, { width: 70, align: 'right' });
-      yTotals += 18;
-      doc
-        .moveTo(totalsX, yTotals)
-        .lineTo(rightEdge, yTotals)
-        .strokeColor(grayBorder)
-        .stroke();
-      yTotals += 8;
-      doc.fontSize(12).fillColor(brandRed).text('Total', totalsX, yTotals);
-      doc.fontSize(12).fillColor(darkText).text(`$${Number(invoice.total).toFixed(2)}`, colPriceX, yTotals, { width: 70, align: 'right' });
-      doc.y = yTotals + 24;
+      const totalsW = 230;
+      const totalsX = RIGHT - totalsW;
+      card(totalsX, y, totalsW, 86);
+      doc.font('Helvetica').fontSize(10).fillColor(muted);
+      write('Subtotal', totalsX + 14, y + 14);
+      write(money(invoice.subtotal), totalsX + 110, y + 14, { width: 104, align: 'right' });
+      write('Other', totalsX + 14, y + 34);
+      write(money(invoice.other ?? 0), totalsX + 110, y + 34, { width: 104, align: 'right' });
+      doc.save();
+      doc.fillColor(wine).roundedRect(totalsX + 8, y + 52, totalsW - 16, 26, 6).fill();
+      doc.restore();
+      doc.font('Helvetica-Bold').fontSize(11).fillColor('#FFFDF9');
+      write('Total', totalsX + 18, y + 60);
+      write(money(invoice.total), totalsX + 110, y + 60, { width: 96, align: 'right' });
 
-      // ==========================
-      // FIRMA (imagen de firma)
-      // ==========================
-      const signatureLabelY = doc.y;
-      doc.fontSize(10).fillColor(brandDark).text('Signed:', leftX, signatureLabelY);
-      const signatureLineY = signatureLabelY + 16;
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(wine);
+      write('SIGNED', LEFT, y + 4);
       const signaturePath = 'src/assets/firma.png';
+      let signed = false;
       try {
         if (fs.existsSync(signaturePath)) {
-          const sigHeight = 28;
-          const sigWidth = 120;
-          doc.image(signaturePath, leftX + 45, signatureLineY - 4, { width: sigWidth, height: sigHeight });
-          doc.y = signatureLineY + sigHeight + 8;
-        } else {
-          doc
-            .moveTo(leftX + 45, signatureLineY)
-            .lineTo(280, signatureLineY)
-            .lineWidth(1)
-            .strokeColor(grayBorder)
-            .stroke();
-          doc.y = signatureLineY + 24;
+          doc.image(signaturePath, LEFT, y + 18, { width: 130, height: 36 });
+          signed = true;
         }
       } catch {
-        doc
-          .moveTo(leftX + 45, signatureLineY)
-          .lineTo(280, signatureLineY)
-          .lineWidth(1)
-          .strokeColor(grayBorder)
-          .stroke();
-        doc.y = signatureLineY + 24;
+        signed = false;
       }
+      if (!signed) {
+        doc.save();
+        doc.moveTo(LEFT, y + 48).lineTo(LEFT + 160, y + 48).lineWidth(0.8).strokeColor(line).stroke();
+        doc.restore();
+      }
+      doc.save();
+      doc.moveTo(LEFT, y + 62).lineTo(LEFT + 210, y + 62).lineWidth(0.6).strokeColor(line).stroke();
+      doc.restore();
+      doc.font('Helvetica').fontSize(8).fillColor(muted);
+      write("Boy's Roofing", LEFT, y + 66);
 
-      // ==========================
-      // FOOTER (con línea superior)
-      // ==========================
-      doc
-        .moveTo(leftX, doc.y)
-        .lineTo(rightEdge, doc.y)
-        .lineWidth(0.5)
-        .strokeColor(grayBorder)
-        .stroke();
-      doc.y += 14;
-      doc.fontSize(9).fillColor(grayText).text("Make checks payable to Boy's Roofing", leftX, doc.y);
-      doc.y += 14;
-      doc.fontSize(9).fillColor(grayText).text('Paid Check: ___________________', leftX, doc.y);
-      doc.y += 12;
-      doc.text('Paid cash: ___________________', leftX, doc.y);
+      y += 102;
+      card(LEFT, y, WIDTH, 58);
+      doc.font('Helvetica').fontSize(9).fillColor(text);
+      write("Make checks payable to Boy's Roofing", LEFT + 14, y + 12);
+      write('Paid check  ____________________', LEFT + 14, y + 32);
+      write('Paid cash  ____________________', LEFT + 250, y + 32);
+      y += 74;
+      doc.font('Helvetica-Bold').fontSize(11).fillColor(red);
+      write('Thank you for your business.', LEFT, y, { width: WIDTH, align: 'center' });
 
-      doc.y += 32;
-      doc
-        .fontSize(10)
-        .fillColor(brandRed)
-        .text('Thank you for your business!', leftX, doc.y, {
-          width: contentWidth,
-          align: 'center',
-        });
+      const range = doc.bufferedPageRange();
+      for (let i = 0; i < range.count; i++) {
+        doc.switchToPage(range.start + i);
+        paintPageChrome(i + 1, range.count);
+      }
 
       doc.end();
     });

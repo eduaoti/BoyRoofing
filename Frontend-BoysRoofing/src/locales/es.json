@@ -28,11 +28,44 @@
     "aboutTitle": "Sobre Boys Roofing",
     "aboutP1": "Somos especialistas en techado residencial y comercial en Texas. Con más de siete años de experiencia, ofrecemos soluciones basadas en calidad, rapidez y resultados comprobados.",
     "aboutP2": "Cada proyecto se ejecuta con materiales certificados, herramientas modernas y un equipo profesional comprometido.",
-    "featuredServicesTitle": "Nuestros servicios",
-    "service1Title": "Instalación, reparación y mantenimiento de techos",
-    "service1Text": "Soluciones profesionales para techado residencial y comercial. Evaluamos tu propiedad y te brindamos propuestas basadas en durabilidad y seguridad para proteger tu hogar o negocio.",
-    "service2Title": "Limpieza y remoción de escombros",
-    "service2Text": "Dejamos cada área limpia y segura al finalizar cualquier proyecto. Eliminamos y retiramos los desechos generados, reflejando responsabilidad y calidad profesional.",
+    "aboutP3": "Trabajamos casas y negocios en Beaumont, Port Arthur, Orange, Nederland, Groves, Vidor y Lumberton. La cuadrilla atiende al (409) 868-8853.",
+    "facts": [
+      "Inspección y cotización sin costo",
+      "Trabajo asegurado",
+      "Garantía contra filtraciones",
+      "Material certificado"
+    ],
+    "signsTitle": "Cuándo revisar el techo",
+    "signsLead": "En el sureste de Texas el calor, la humedad y las tormentas desgastan la teja. Si reconoces alguna de estas señales, conviene verlo antes de que el agua entre a la casa.",
+    "signs": [
+      { "title": "Teja dañada", "text": "Piezas levantadas, rotas, combadas o que ya no están en su lugar." },
+      { "title": "Manchas adentro", "text": "Aureolas o pintura hinchada en el plafón, casi siempre debajo de un valle o una penetración." },
+      { "title": "Granulado en la canaleta", "text": "La arena que suelta la teja es el recubrimiento que la protege del sol. Si se va, el asfalto queda expuesto." },
+      { "title": "Después de una tormenta", "text": "Viento o granizo puede romper la teja sin que se note desde la calle. Hay que subirse a revisarlo." }
+    ],
+    "featuredServicesTitle": "Qué hacemos en un techo",
+    "servicesLead": "Instalamos y reparamos teja asfáltica en casas y comercios. El trabajo incluye la madera, las barreras y la teja, no solo la capa de arriba.",
+    "jobs": [
+      { "title": "Techo nuevo", "text": "Retiramos la teja vieja, cambiamos la madera podrida e instalamos underlayment sintético, barrera de agua y hielo, starter, teja laminada, cumbrera, flashing y ventilación." },
+      { "title": "Goteras y reparaciones", "text": "Buscamos por dónde entra el agua. Cambiamos teja y flashing, y sellamos ventilaciones, chimeneas y cualquier penetración del techo." },
+      { "title": "Daño por tormenta", "text": "Después de viento o granizo revisamos el techo, te decimos qué sigue protegiendo la casa y qué hay que reparar o cambiar." },
+      { "title": "Limpieza de escombros", "text": "Al cerrar el trabajo recogemos clavos, recortes de teja y madera. La propiedad queda transitable." }
+    ],
+    "processTitle": "Cómo es un trabajo",
+    "processLead": "De la visita a la entrega, en este orden.",
+    "steps": [
+      { "title": "Inspección", "text": "Subimos al techo y revisamos cubierta, valles, canaletas y penetraciones. Si hay manchas, también vemos el interior." },
+      { "title": "Propuesta", "text": "Te decimos qué hay que cambiar, qué línea de teja conviene y cuánto cuesta. La cotización no te obliga a contratar." },
+      { "title": "Instalación", "text": "Protegemos el predio, abrimos solo lo que se puede cerrar ese día y armamos el sistema completo si el clima lo permite." },
+      { "title": "Entrega", "text": "Recorremos el trabajo contigo, retiramos la basura y te explicamos qué cubre la garantía contra filtraciones." }
+    ],
+    "faqTitle": "Preguntas frecuentes",
+    "faqs": [
+      { "q": "¿La visita tiene costo?", "a": "No. La inspección y la cotización son gratis en Beaumont, Port Arthur, Orange y alrededores." },
+      { "q": "¿Cuánto tarda un techo nuevo?", "a": "Una casa promedio suele quedar lista en uno o dos días. Depende del tamaño, de cuánta madera haya que cambiar y del clima." },
+      { "q": "¿Qué teja instalan?", "a": "GAF Timberline, TAMKO Heritage, Titan XT y Owens Corning Duration. Recomendamos la línea según el presupuesto y qué tan expuesto está el techo al viento." },
+      { "q": "¿Se llevan los escombros?", "a": "Sí. Clavos, teja vieja y madera dañada salen de la propiedad antes de dar el trabajo por terminado." }
+    ],
     "mission": "Misión",
     "vision": "Visión",
     "values": "Valores",
@@ -41,7 +74,21 @@
     "footerButton": "Habla con un experto en techos",
     "seeAllServices": "Ver todos los servicios",
     "learnMoreAbout": "Conoce más sobre nosotros",
-    "aboutImagePlaceholder": "Sube la imagen desde el panel de administración"
+    "aboutImagePlaceholder": "Sube la imagen desde el panel de administración",
+    "materialsTitle": "Materiales de techado",
+    "materialsLead": "Instalamos sistemas completos de teja asfáltica: cubierta, underlayment sintético, barrera de agua y hielo en valles y aleros, starter, teja laminada, ridge cap y ventilación. Trabajamos con líneas de estas marcas.",
+    "layers": [
+      "Cubierta y reparación de madera dañada",
+      "Underlayment sintético",
+      "Barrera de agua y hielo",
+      "Teja, cumbrera y flashing"
+    ],
+    "brands": [
+      { "name": "GAF", "logo": "/brands/gaf.svg", "line": "Timberline", "note": "Teja arquitectónica laminada" },
+      { "name": "TAMKO", "logo": "/brands/tamko.png", "line": "Heritage", "note": "Teja de fibra de vidrio" },
+      { "name": "Titan XT", "logo": "/brands/titan-xt.png", "line": "Titan XT", "note": "Mayor resistencia al impacto", "dark": true },
+      { "name": "Owens Corning", "logo": "/brands/owens-corning.svg", "line": "Duration", "note": "Teja laminada con banda adhesiva" }
+    ]
   },
   "gallery": {
     "title": "Galería de Proyectos",
@@ -74,7 +121,7 @@
     "roofing": {
       "title": "Instalación, reparación y mantenimiento de techos",
       "p1": "Somos expertos en techado residencial y comercial. Analizamos tu propiedad, proponemos soluciones específicas y ejecutamos el trabajo con precisión y rapidez para proteger tu inversión y tu familia.",
-      "p2": "Trabajamos con materiales certificados, herramientas modernas y un equipo comprometido para garantizar un acabado resistente y profesional."
+      "p2": "El sistema lleva underlayment sintético, barrera de agua y hielo, starter, teja laminada, cumbrera y flashing. Instalamos líneas GAF Timberline, TAMKO Heritage, Titan XT y Owens Corning Duration."
     },
     "cleaning": {
       "title": "Limpieza y remoción de escombros",
@@ -101,14 +148,21 @@
     "founderP2": "Con el paso del tiempo, su dedicación, pasión por el oficio y compromiso con la excelencia lo llevaron a convertir su trabajo en una empresa referente en el estado.",
     "quote": "“Un buen techo no solo cubre un hogar, también protege historias, esfuerzos y sueños.”",
     "whyChooseUs": "¿Por qué elegirnos?",
+    "whyLead": "Siete años instalando techos en el sureste de Texas, con el mismo orden en cada casa.",
+    "whyItems": [
+      { "title": "Satisfacción garantizada", "text": "Recorremos el trabajo contigo antes de darlo por cerrado." },
+      { "title": "Rapidez en cada proyecto", "text": "Una casa promedio suele quedar lista en uno o dos días." },
+      { "title": "Material certificado", "text": "Instalamos GAF, TAMKO, Titan XT y Owens Corning." },
+      { "title": "Limpieza del área", "text": "Clavos, teja y madera salen de la propiedad al terminar." }
+    ],
     "whatDefinesUs": "Lo que nos define",
     "defines": [
-      "Trabajo 100% asegurado",
-      "Material certificado premium",
-      "Garantía contra filtraciones",
-      "Atención rápida y profesional",
-      "Precios honestos y transparentes",
-      "Servicio local en todo Texas"
+      { "title": "Trabajo 100% asegurado", "text": "La cuadrilla y el trabajo van cubiertos." },
+      { "title": "Material certificado premium", "text": "Teja laminada de las líneas que instalamos todos los días." },
+      { "title": "Garantía contra filtraciones", "text": "Te explicamos qué cubre antes de cerrar el trabajo." },
+      { "title": "Atención rápida", "text": "La inspección y la cotización no tienen costo." },
+      { "title": "Precio claro", "text": "El costo se dice antes de empezar, sin letra chiquita." },
+      { "title": "Servicio local", "text": "Beaumont, Port Arthur, Orange y el resto del Golden Triangle." }
     ]
   },
   "missionVisionValues": {
@@ -134,7 +188,13 @@
     "smsButton": "Enviar mensaje",
     "badge": "Calidad y rapidez, sin complicaciones.",
     "phone": "+1 (409) 868 8853",
-    "defaultMessage": "Hola, necesito información sobre servicio de techado."
+    "defaultMessage": "Hola, necesito información sobre servicio de techado.",
+    "detailsTitle": "Qué puedes esperar",
+    "details": [
+      "La inspección y la cotización no tienen costo.",
+      "Atendemos Beaumont, Port Arthur, Orange, Nederland, Groves, Vidor y Lumberton.",
+      "Si hay una gotera, llama. Si quieres un techo nuevo, pide la visita y te decimos el costo antes de empezar."
+    ]
   },
   "quote": {
     "title": "Solicita tu cotización gratuita de techado",

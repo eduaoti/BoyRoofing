@@ -22,7 +22,7 @@ export default function Navbar() {
   }, [pathname]);
 
   return (
-    <header className="w-full border-b border-br-smoke bg-br-carbon/95 backdrop-blur-md shadow-md sticky top-0 z-40">
+    <header className="w-full border-b border-[#e4d2c0] bg-[#fffdf9] sticky top-0 z-40">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
 
         {/* LOGO + TEXTO */}
@@ -32,17 +32,17 @@ export default function Navbar() {
             alt="Boys Roofing Logo"
             width={42}
             height={42}
-            className="object-contain drop-shadow-lg transition-transform group-hover:scale-105"
+            className="object-contain"
           />
 
           {/* 🔴 TEXTO NO SE REEMPLAZA */}
-          <span className="text-xl font-bold text-br-red-main tracking-wide group-hover:text-br-red-light transition-colors">
+          <span className="text-lg font-semibold tracking-wide text-[#1a1a1a]">
             Boys Roofing
           </span>
         </Link>
 
         {/* LINKS — DESKTOP */}
-        <div className="hidden gap-8 text-sm md:flex">
+        <div className="hidden gap-8 text-sm text-[#3f3c39] md:flex">
           <Link
             href={base}
             className={`nav-link hover:text-br-red-light ${
@@ -90,7 +90,7 @@ export default function Navbar() {
         <div className="hidden items-center gap-4 md:flex">
           <Link
             href={lang === "en" ? "/en/quote" : "/es/cotizacion"}
-            className="btn-pulse rounded bg-br-red-main px-4 py-2 text-sm font-semibold hover:bg-br-red-light transition-all shadow-md"
+            className="bg-[#8f1d1f] px-4 py-2 text-sm font-medium text-white hover:bg-[#74181a]"
           >
             {t("navbar.quote")}
           </Link>
@@ -109,17 +109,17 @@ export default function Navbar() {
           <span className="sr-only">Open main menu</span>
           <div className="space-y-1.5">
             <span
-              className={`block h-0.5 w-6 bg-white transition-transform ${
+              className={`block h-0.5 w-6 bg-[#1a1a1a] transition-transform ${
                 isOpen ? "translate-y-1.5 rotate-45" : ""
               }`}
             />
             <span
-              className={`block h-0.5 w-6 bg-white transition-opacity ${
+              className={`block h-0.5 w-6 bg-[#1a1a1a] transition-opacity ${
                 isOpen ? "opacity-0" : "opacity-100"
               }`}
             />
             <span
-              className={`block h-0.5 w-6 bg-white transition-transform ${
+              className={`block h-0.5 w-6 bg-[#1a1a1a] transition-transform ${
                 isOpen ? "-translate-y-1.5 -rotate-45" : ""
               }`}
             />
@@ -129,7 +129,7 @@ export default function Navbar() {
 
       {/* MENÚ MOBILE */}
       <div
-        className={`md:hidden overflow-hidden border-t border-br-smoke bg-br-carbon/98 backdrop-blur-md transition-all duration-200 ${
+        className={`md:hidden overflow-hidden border-t border-[#e4dfd8] bg-white text-[#1a1a1a] transition-all duration-200 ${
           isOpen ? "max-h-80 opacity-100" : "max-h-0 opacity-0"
         }`}
       >
@@ -179,7 +179,7 @@ export default function Navbar() {
           <div className="mt-2 flex items-center justify-between gap-3">
             <Link
               href={lang === "en" ? "/en/quote" : "/es/cotizacion"}
-              className="flex-1 text-center rounded bg-br-red-main px-4 py-2 text-sm font-semibold hover:bg-br-red-light transition-all shadow-md"
+              className="flex-1 text-center bg-[#8f1d1f] px-4 py-2 text-sm font-medium text-white hover:bg-[#74181a]"
             >
               {t("navbar.quote")}
             </Link>

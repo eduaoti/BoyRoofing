@@ -47,14 +47,14 @@ export default function LanguageSwitcher() {
   };
 
   return (
-    <div className="flex items-center gap-2 text-xs font-semibold">
+    <div className="flex items-center gap-2 text-xs font-medium text-[#3f3c39]">
       {/* ES */}
       <button
         onClick={() => goTo("es")}
         className={
           currentLang === "es"
-            ? "text-br-red-light"
-            : "hover:text-br-red-light"
+            ? "text-[#8f1d1f]"
+            : "hover:text-[#8f1d1f]"
         }
       >
         ES
@@ -67,8 +67,8 @@ export default function LanguageSwitcher() {
         onClick={() => goTo("en")}
         className={
           currentLang === "en"
-            ? "text-br-red-light"
-            : "hover:text-br-red-light"
+            ? "text-[#8f1d1f]"
+            : "hover:text-[#8f1d1f]"
         }
       >
         EN

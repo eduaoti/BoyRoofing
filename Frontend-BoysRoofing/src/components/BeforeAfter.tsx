@@ -12,24 +12,24 @@ interface Props {
 function Slot({ src, title, label }: { src: string; title: string; label: string }) {
   if (!src) {
     return (
-      <div className="relative w-full md:w-1/2 rounded-xl overflow-hidden shadow-lg bg-white/5 border border-white/10 min-h-[200px] flex items-center justify-center">
+        <div className="media-frame w-full md:w-1/2 flex items-center justify-center">
         <span className="text-br-pearl text-sm">—</span>
-        <div className="absolute bottom-0 w-full bg-[#30080A] text-white text-center py-2 text-lg font-semibold tracking-wide">
+        <div className="absolute bottom-0 w-full bg-[#1c1c1c] text-white text-center py-2 text-sm font-medium tracking-wide">
           {label}
         </div>
       </div>
     );
   }
   return (
-    <div className="relative w-full md:w-1/2 rounded-xl overflow-hidden shadow-lg transition hover:scale-[1.02]">
+    <div className="media-frame w-full md:w-1/2">
       <Image
         src={src}
         alt={title}
-        width={800}
-        height={600}
-        className="object-cover w-full h-full"
+        fill
+        className="object-cover"
+        sizes="(min-width: 768px) 45vw, 100vw"
       />
-      <div className="absolute bottom-0 w-full bg-[#30080A] text-white text-center py-2 text-lg font-semibold tracking-wide">
+      <div className="absolute bottom-0 w-full bg-[#1c1c1c] text-white text-center py-2 text-sm font-medium tracking-wide">
         {label}
       </div>
     </div>

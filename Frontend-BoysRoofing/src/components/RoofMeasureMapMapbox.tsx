@@ -41,21 +41,11 @@ function fmt(n: number, d = 1) {
   return n.toFixed(d);
 }
 
-// Conversión aproximada de (lng, lat) en grados a coordenadas en metros (Web Mercator),
-// suficiente para calcular área y perímetro del polígono.
-const R = 6378137;
-function lngLatToMeters(lng: number, lat: number): { x: number; y: number } {
-  const x = (lng * Math.PI * R) / 180;
-  const y = Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * R;
-  return { x, y };
-}
-
 function computeAreaAndPerimeter(coords: [number, number][]): { areaM2: number; perimeterM: number } {
   if (coords.length < 3) {
     return { areaM2: 0, perimeterM: 0 };
   }
 
-  // Asegurar que el polígono esté cerrado
   const pts = [...coords];
   const first = pts[0];
   const last = pts[pts.length - 1];
@@ -63,25 +53,24 @@ function computeAreaAndPerimeter(coords: [number, number][]): { areaM2: number; 
     pts.push(first);
   }
 
-  const projected = pts.map(([lng, lat]) => lngLatToMeters(lng, lat));
+  const lat0 = (pts.reduce((sum, p) => sum + p[1], 0) / pts.length) * (Math.PI / 180);
+  const mPerDegLng = 111412.84 * Math.cos(lat0);
+  const mPerDegLat = 110540;
+  const plane = pts.map(([lng, lat]) => ({ x: lng * mPerDegLng, y: lat * mPerDegLat }));
 
-  // Área por fórmula del "shoelace"
   let area2 = 0;
-  for (let i = 0; i < projected.length - 1; i++) {
-    const p1 = projected[i];
-    const p2 = projected[i + 1];
+  for (let i = 0; i < plane.length - 1; i++) {
+    const p1 = plane[i];
+    const p2 = plane[i + 1];
     area2 += p1.x * p2.y - p2.x * p1.y;
   }
   const areaM2 = Math.abs(area2) / 2;
 
-  // Perímetro
   let perimeterM = 0;
-  for (let i = 0; i < projected.length - 1; i++) {
-    const p1 = projected[i];
-    const p2 = projected[i + 1];
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    perimeterM += Math.sqrt(dx * dx + dy * dy);
+  for (let i = 0; i < plane.length - 1; i++) {
+    const p1 = plane[i];
+    const p2 = plane[i + 1];
+    perimeterM += Math.hypot(p2.x - p1.x, p2.y - p1.y);
   }
 
   return { areaM2, perimeterM };
@@ -342,8 +331,12 @@ export default function RoofMeasureMapMapbox() {
         },
       });
       updateMeasureFromDraw();
-      setSuccessMsg("Contorno detectado. Ajusta los vértices si hace falta.");
-      setTimeout(() => setSuccessMsg(""), 4000);
+      setSuccessMsg(
+        data?.source === "building"
+          ? "Contorno del edificio. Ajusta las esquinas al borde del techo y elige la inclinación."
+          : "Contorno por el color del satélite. Revisa las esquinas antes de guardar.",
+      );
+      setTimeout(() => setSuccessMsg(""), 5000);
     } catch (e) {
       setErrorMsg((e as Error)?.message ?? "No se pudo detectar el techo.");
     } finally {
@@ -639,7 +632,7 @@ export default function RoofMeasureMapMapbox() {
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-xs text-br-white/60">
-              Busca una dirección, dibuja el polígono del techo y guarda la medición.
+              Busca la dirección, pon el pin en la casa y pulsa Detectar techo. Luego ajusta las esquinas.
             </p>
           </div>
 
@@ -792,7 +785,7 @@ export default function RoofMeasureMapMapbox() {
           {!measure ? (
             <div className="mt-4 rounded-lg border border-dashed border-br-smoke-light/60 bg-br-smoke/20 p-4 text-center">
               <p className="text-xs text-br-white/50">
-                Usa la herramienta de polígono en el mapa para dibujar el techo. Luego podrás editar los vértices.
+                Pon el pin en el centro de la casa y pulsa Detectar techo. El polígono se puede corregir arrastrando las esquinas.
               </p>
             </div>
           ) : (

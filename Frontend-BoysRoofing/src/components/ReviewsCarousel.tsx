@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Swiper, SwiperSlide } from "swiper/react";
-import { Autoplay, Pagination, EffectFade } from "swiper/modules";
+import { Autoplay, Pagination } from "swiper/modules";
 import "swiper/css";
 import "swiper/css/pagination";
-import "swiper/css/effect-fade";
 import { apiFetch } from "@/lib/api";
 import { getApprovedReviews } from "@/lib/projects";
 import { translateReviewsToEnglish } from "@/lib/translate";
 import useTranslation from "@/hooks/useTranslation";
+import useReveal from "@/hooks/useReveal";
 import { StarIcon } from "@heroicons/react/24/solid";
 import { StarIcon as StarOutlineIcon } from "@heroicons/react/24/outline";
 
@@ -60,6 +60,7 @@ export default function ReviewsCarousel({
   const [displayData, setDisplayData] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const loadedRef = useRef(false);
+  const revealRef = useReveal();
 
   // Cuando el sitio está en inglés, traducir reseñas (es → en)
   useEffect(() => {
@@ -250,10 +251,10 @@ export default function ReviewsCarousel({
   if (loading) {
     return (
       <section className="w-full max-w-5xl mx-auto py-8 sm:py-12 px-3 sm:px-4 min-w-0">
-        <h2 className="page-h2 text-center mb-4 text-br-white">
+        <h2 className="page-h2 mb-4 text-[#1a1a1a]">
           {t.title}
         </h2>
-        <p className="page-body text-center text-br-stone">{t.loading}</p>
+        <p className="page-body text-br-stone">{t.loading}</p>
       </section>
     );
   }
@@ -261,31 +262,31 @@ export default function ReviewsCarousel({
   if (!data || data.length === 0) {
     return (
       <section className="w-full max-w-5xl mx-auto py-8 sm:py-12 px-3 sm:px-4 min-w-0">
-        <h2 className="page-h2 text-center mb-4 text-br-white">
+        <h2 className="page-h2 mb-4 text-[#1a1a1a]">
           {t.title}
         </h2>
-        <p className="page-body text-center text-br-stone">{t.empty}</p>
+        <p className="page-body text-br-stone">{t.empty}</p>
       </section>
     );
   }
 
   return (
-    <section className="w-full max-w-6xl mx-auto py-8 sm:py-12 md:py-16 px-3 sm:px-4 min-w-0 overflow-x-hidden">
-      <h2 className="page-h2 text-center mb-4 sm:mb-6 text-br-white">
+    <section ref={revealRef} className="reveal w-full max-w-6xl mx-auto py-8 sm:py-12 md:py-16 px-3 sm:px-4 min-w-0 overflow-x-hidden">
+      <h2 className="page-h2 mb-4 sm:mb-6 text-[#1a1a1a]">
         {t.title}
       </h2>
 
       {/* Botón reseña */}
-      <div className="flex justify-center mb-3 sm:mb-4">
+      <div className="mb-3 sm:mb-4">
         <button
           type="button"
-          className="px-5 sm:px-6 py-2.5 rounded-xl font-semibold text-sm transition bg-br-red-main text-white hover:bg-br-red-light shadow-lg hover:shadow-br-red-main/20 hover:scale-[1.02]"
+          className="bg-[#8f1d1f] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#74181a]"
           onClick={openModal}
         >
           {t.button}
         </button>
       </div>
-      <p className="text-center text-xs text-br-stone mb-6 sm:mb-8 px-1">
+      <p className="text-xs text-br-stone mb-6 sm:mb-8">
         {t.onlyIf}
       </p>
 
@@ -293,7 +294,7 @@ export default function ReviewsCarousel({
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 overflow-y-auto" onClick={() => !modalLoading && setModalOpen(false)}>
           <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-2xl shadow-2xl max-w-md w-full p-4 sm:p-6 my-auto max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-xl font-bold text-br-white mb-4">{t.modalTitle}</h3>
+            <h3 className="text-xl font-semibold text-white mb-4">{t.modalTitle}</h3>
             {submitSuccess ? (
               <p className="text-br-stone">{t.modalSuccess}</p>
             ) : step === "email" ? (
@@ -321,11 +322,11 @@ export default function ReviewsCarousel({
               <form onSubmit={handleSubmitReview}>
                 <div className="mb-4">
                   <label className="block text-sm text-br-stone mb-1">{t.modalNameLabel}</label>
-                  <p className="text-br-white font-medium">{canReviewData?.name}</p>
+                  <p className="text-white font-medium">{canReviewData?.name}</p>
                 </div>
                 <div className="mb-4">
                   <label className="block text-sm text-br-stone mb-1">{t.modalEmailLabel}</label>
-                  <p className="text-br-white text-sm">{email}</p>
+                  <p className="text-white text-sm">{email}</p>
                 </div>
                 <div className="mb-4">
                   <label className="block text-sm text-br-stone mb-2">{t.modalRatingLabel}</label>
@@ -369,9 +370,7 @@ export default function ReviewsCarousel({
       )}
 
       <Swiper
-        modules={[Pagination, Autoplay, EffectFade]}
-        effect="fade"
-        fadeEffect={{ crossFade: true }}
+        modules={[Pagination, Autoplay]}
         pagination={data.length > 1 ? { clickable: true } : false}
         autoplay={
           data.length > 1
@@ -380,11 +379,11 @@ export default function ReviewsCarousel({
         }
         loop={data.length >= 3}
         slidesPerView={1}
-        className="!pb-10 w-full min-w-0"
+        className="reviews-swiper !pb-8 w-full min-w-0"
       >
         {(displayData.length ? displayData : data).map((review) => (
-          <SwiperSlide key={review.key ?? `r-${review.id}`} className="!flex !justify-center !overflow-hidden">
-            <article className="bg-[#111315] border border-[#2a2a2a] rounded-xl sm:rounded-2xl px-4 sm:px-6 md:px-8 py-5 sm:py-6 shadow-xl max-w-xl w-full mx-1 sm:mx-2 transition-transform duration-300 hover:-translate-y-1 hover:shadow-2xl min-w-0">
+          <SwiperSlide key={review.key ?? `r-${review.id}`} className="!overflow-hidden">
+            <article className="rounded-2xl border border-[#e4d2c0] bg-[#fffdf9] px-5 sm:px-8 py-6 w-full min-w-0">
               {review.photoUrl && (
                 <div className="flex justify-center mb-4">
                   <img
@@ -403,10 +402,10 @@ export default function ReviewsCarousel({
                   )
                 )}
               </div>
-              <p className="text-sm text-br-stone italic mb-4 text-center">
+              <p className="text-sm text-[#4a4642] italic mb-4">
                 &ldquo;{review.comment}&rdquo;
               </p>
-              <p className="text-sm font-semibold text-br-white text-center">
+              <p className="text-sm font-semibold text-[#1a1a1a]">
                 — {review.name}
               </p>
             </article>
