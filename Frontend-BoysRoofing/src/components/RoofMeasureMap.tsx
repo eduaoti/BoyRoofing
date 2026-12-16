@@ -452,11 +452,27 @@ export default function RoofMeasureMap() {
     let drawingManager: google.maps.drawing.DrawingManager | null = null;
     let cancelled = false;
 
+    const mapError = (err: unknown) => {
+      const raw = String((err as Error)?.message ?? err ?? "");
+      if (/RefererNotAllowed|referer/i.test(raw)) {
+        return "Google no admite esta URL en la clave. En Clave de API 1, sitios web, pon https://www.boysroofing.company/* con el asterisco.";
+      }
+      if (/ApiNotActivated|not been used|Maps JavaScript/i.test(raw)) {
+        return "Falta habilitar Maps JavaScript API en el proyecto Boys roofing (Biblioteca → Maps JavaScript API → Habilitar).";
+      }
+      if (/BillingNotEnabled|billing/i.test(raw)) {
+        return "La facturación del proyecto no está vinculada. En Google Cloud abre Facturación y confirma la cuenta.";
+      }
+      if (/InvalidKey|DeletedApiProject/i.test(raw)) {
+        return "La clave de Vercel no coincide con Clave de API 1, o el proyecto está mal. Copia de nuevo Mostrar clave y haz Redeploy.";
+      }
+      return raw ? `No se pudo cargar el mapa: ${raw}` : "No se pudo cargar el mapa de Google.";
+    };
+
     (async () => {
       try {
-        await importLibrary("geometry");
         const { Map } = await importLibrary("maps");
-        const { DrawingManager } = await importLibrary("drawing");
+        await importLibrary("geometry");
         if (cancelled || !mapElRef.current) return;
 
         const map = new Map(mapElRef.current, {
@@ -471,22 +487,26 @@ export default function RoofMeasureMap() {
         });
         mapRef.current = map;
 
-        drawingManager = new DrawingManager({
-          drawingMode: google.maps.drawing.OverlayType.POLYGON,
-          drawingControl: true,
-          drawingControlOptions: {
-            position: google.maps.ControlPosition.TOP_LEFT,
-            drawingModes: [google.maps.drawing.OverlayType.POLYGON],
-          },
-          polygonOptions: POLYGON_STYLE,
-        });
-        drawingManager.setMap(map);
-        drawingManagerRef.current = drawingManager;
-
-        google.maps.event.addListener(drawingManager, "polygoncomplete", (poly: google.maps.Polygon) => {
-          bindPolygon(poly);
-          drawingManager?.setDrawingMode(null);
-        });
+        try {
+          const { DrawingManager } = await importLibrary("drawing");
+          drawingManager = new DrawingManager({
+            drawingMode: google.maps.drawing.OverlayType.POLYGON,
+            drawingControl: true,
+            drawingControlOptions: {
+              position: google.maps.ControlPosition.TOP_LEFT,
+              drawingModes: [google.maps.drawing.OverlayType.POLYGON],
+            },
+            polygonOptions: POLYGON_STYLE,
+          });
+          drawingManager.setMap(map);
+          drawingManagerRef.current = drawingManager;
+          google.maps.event.addListener(drawingManager, "polygoncomplete", (poly: google.maps.Polygon) => {
+            bindPolygon(poly);
+            drawingManager?.setDrawingMode(null);
+          });
+        } catch (drawErr) {
+          console.warn("Drawing library unavailable:", drawErr);
+        }
 
         try {
           const last = sessionStorage.getItem("br_last_place");
@@ -506,9 +526,7 @@ export default function RoofMeasureMap() {
         setMapReady(true);
       } catch (err) {
         console.error("Error loading Google Maps:", err);
-        setErrorMsg(
-          "Google rechazó la clave en esta dirección. En Credenciales agrega este sitio, o abre Medir techo en www.boysroofing.company.",
-        );
+        setErrorMsg(mapError(err));
       }
     })();
 
