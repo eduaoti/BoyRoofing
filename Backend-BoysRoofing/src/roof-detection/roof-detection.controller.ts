@@ -13,8 +13,7 @@ export class RoofDetectionController {
 
   @Post('detect')
   async detect(@Body() dto: DetectRoofDto) {
-    const token = process.env.MAPBOX_TOKEN?.trim() || process.env.NEXT_PUBLIC_MAPBOX_TOKEN?.trim();
-    if (!token) throw new Error('MAPBOX_TOKEN or NEXT_PUBLIC_MAPBOX_TOKEN required for roof detection');
+    const token = process.env.MAPBOX_TOKEN?.trim() || process.env.NEXT_PUBLIC_MAPBOX_TOKEN?.trim() || '';
     const zoom = dto.zoom ?? DEFAULT_ZOOM;
     const width = Math.min(1280, Math.max(256, dto.width ?? IMG_SIZE));
     const height = Math.min(1280, Math.max(256, dto.height ?? IMG_SIZE));
@@ -26,6 +25,12 @@ export class RoofDetectionController {
       height,
       token,
     );
-    return result ?? { polygon: null, message: 'No se encontró el contorno. Pon el pin en el centro del techo e inténtalo de nuevo.' };
+    return (
+      result ?? {
+        polygon: null,
+        message:
+          'No se encontró el contorno. Haz clic en el centro del techo (no el patio ni la calle) o dibuja el polígono a mano.',
+      }
+    );
   }
 }

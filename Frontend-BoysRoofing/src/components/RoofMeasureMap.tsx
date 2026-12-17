@@ -58,13 +58,18 @@ const POLYGON_STYLE: google.maps.PolygonOptions = {
   strokeOpacity: 0.35,
   editable: true,
   draggable: false,
+  clickable: false,
 };
 
 export default function RoofMeasureMap() {
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const polygonRef = useRef<google.maps.Polygon | null>(null);
-  const pinMarkerRef = useRef<google.maps.Marker | null>(null);
+  const pinOverlayRef = useRef<{ remove: () => void } | null>(null);
+  const placingPinRef = useRef(false);
+  const detectingRef = useRef(false);
+  const detectAtRef = useRef<(lng: number, lat: number) => Promise<void>>(async () => {});
+  const dropPinRef = useRef<(lng: number, lat: number) => void>(() => {});
   const drawingRef = useRef(false);
   const sketchPointsRef = useRef<google.maps.LatLng[]>([]);
   const sketchLineRef = useRef<google.maps.Polyline | null>(null);
@@ -87,6 +92,7 @@ export default function RoofMeasureMap() {
   const [wastePercent, setWastePercent] = useState(10);
   const [ridgeLengthOverride, setRidgeLengthOverride] = useState("");
   const [detectionPin, setDetectionPin] = useState<{ lng: number; lat: number } | null>(null);
+  const [placingPin, setPlacingPin] = useState(false);
   const [roofLines, setRoofLines] = useState<RoofLine[]>([]);
   const lineKindRef = useRef<EdgeKind | null>(null);
   const lineOverlaysRef = useRef<google.maps.Polyline[]>([]);
@@ -192,6 +198,9 @@ export default function RoofMeasureMap() {
     });
     bindPolygon(poly);
     stopDrawing();
+    const bounds = new google.maps.LatLngBounds();
+    coords.forEach((c) => bounds.extend(c));
+    map.fitBounds(bounds, 64);
   }
 
   function clearSketch() {
@@ -354,13 +363,27 @@ export default function RoofMeasureMap() {
   function placeDetectionPin() {
     const map = mapRef.current;
     if (!map) return;
-    const c = map.getCenter();
-    if (!c) return;
-    setDetectionPin({ lng: c.lng(), lat: c.lat() });
+    stopDrawing();
+    placingPinRef.current = true;
+    setPlacingPin(true);
+    map.setOptions({ draggableCursor: "crosshair" });
+    setErrorMsg("");
+    setSuccessMsg("Haz clic en el centro del techo. Se detecta solo al soltar el pin.");
+  }
+
+  function dropPin(lng: number, lat: number) {
+    setDetectionPin({ lng, lat });
+    placingPinRef.current = false;
+    setPlacingPin(false);
+    mapRef.current?.setOptions({ draggableCursor: undefined });
+    void detectAtRef.current(lng, lat);
   }
 
   function removeDetectionPin() {
+    placingPinRef.current = false;
+    setPlacingPin(false);
     setDetectionPin(null);
+    mapRef.current?.setOptions({ draggableCursor: undefined });
   }
 
   function copySummaryToClipboard() {
@@ -410,18 +433,19 @@ export default function RoofMeasureMap() {
     );
   }
 
-  async function detectRoofAuto() {
+  async function detectRoofAt(lng: number, lat: number) {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const center = detectionPin
-      ? { lng: detectionPin.lng, lat: detectionPin.lat }
-      : map.getCenter();
-    if (!center) return;
-    const lng = "lng" in center && typeof center.lng === "function" ? center.lng() : Number(center.lng);
-    const lat = "lat" in center && typeof center.lat === "function" ? center.lat() : Number(center.lat);
-    const zoom = Math.min(22, Math.max(18, Math.round(map.getZoom() ?? 20)));
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+      setErrorMsg("El pin no tiene una posición válida. Vuelve a colocarlo en el techo.");
+      return;
+    }
+    if (detectingRef.current) return;
+    detectingRef.current = true;
+    const zoom = Math.min(21, Math.max(19, Math.round(map.getZoom() ?? 20)));
     setDetectingRoof(true);
     setErrorMsg("");
+    setSuccessMsg("Detectando el techo bajo el pin…");
     try {
       const token = typeof window !== "undefined" ? localStorage.getItem("br_admin_token") : null;
       const res = await fetch(`${API_BASE_URL}/roof-detection/detect`, {
@@ -432,23 +456,31 @@ export default function RoofMeasureMap() {
         },
         body: JSON.stringify({ lng, lat, zoom, width: 640, height: 640 }),
       });
+      const raw = await res.text();
+      let data: { polygon?: [number, number][]; message?: string | string[]; source?: string } = {};
+      try {
+        data = raw ? (JSON.parse(raw) as typeof data) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
         if (res.status === 401) {
           setErrorMsg("Sesión expirada. Inicia sesión de nuevo.");
           return;
         }
-        throw new Error((await res.text()) || "Error al detectar techo");
+        const msg = Array.isArray(data.message) ? data.message.join(" ") : data.message;
+        throw new Error(msg || raw || "Error al detectar techo");
       }
-      const data = await res.json();
       const polygon = data?.polygon;
       if (!polygon || !Array.isArray(polygon) || polygon.length < 3) {
+        setSuccessMsg("");
         setErrorMsg(
-          data?.message ??
-            "No se detectó un contorno. Coloca el pin sobre la casa y pulsa Detectar techo de nuevo.",
+          (typeof data?.message === "string" && data.message) ||
+            "No se detectó un contorno. Haz clic en el centro del techo, no en el patio ni la calle.",
         );
         return;
       }
-      setPolygonFromRing(polygon as [number, number][]);
+      setPolygonFromRing(polygon);
       setSuccessMsg(
         data?.source === "building"
           ? "Contorno del edificio. Ajusta las esquinas al borde del techo y elige la inclinación."
@@ -456,10 +488,26 @@ export default function RoofMeasureMap() {
       );
       setTimeout(() => setSuccessMsg(""), 5000);
     } catch (e) {
+      setSuccessMsg("");
       setErrorMsg((e as Error)?.message ?? "No se pudo detectar el techo.");
     } finally {
+      detectingRef.current = false;
       setDetectingRoof(false);
     }
+  }
+
+  useEffect(() => {
+    detectAtRef.current = detectRoofAt;
+    dropPinRef.current = dropPin;
+  });
+
+  function detectRoofAuto() {
+    if (!mapReady) return;
+    if (placingPin || !detectionPin) {
+      placeDetectionPin();
+      return;
+    }
+    void detectRoofAt(detectionPin.lng, detectionPin.lat);
   }
 
   async function downloadReportPdf() {
@@ -498,6 +546,7 @@ export default function RoofMeasureMap() {
             squaresWithWaste: roofingSummary.squaresWithWaste,
             perimeterFt: roofingSummary.perimeterFt,
             materials: roofingSummary.materials,
+            edges: roofingSummary.edges,
           },
           polygon,
         }),
@@ -611,6 +660,7 @@ export default function RoofMeasureMap() {
           fullscreenControl: true,
           zoomControl: true,
           tilt: 0,
+          clickableIcons: false,
         });
         mapRef.current = map;
 
@@ -630,7 +680,12 @@ export default function RoofMeasureMap() {
 
         listeners.push(
           map.addListener("click", (e: google.maps.MapMouseEvent) => {
-            if (!drawingRef.current || !e.latLng) return;
+            if (!e.latLng) return;
+            if (placingPinRef.current) {
+              dropPinRef.current(e.latLng.lng(), e.latLng.lat());
+              return;
+            }
+            if (!drawingRef.current) return;
             addSketchPoint(e.latLng);
           }),
         );
@@ -669,7 +724,7 @@ export default function RoofMeasureMap() {
       listeners.forEach((l) => l.remove());
       clearSketch();
       polygonRef.current?.setMap(null);
-      pinMarkerRef.current?.setMap(null);
+      pinOverlayRef.current?.remove();
       mapRef.current = null;
       setMapReady(false);
     };
@@ -678,23 +733,41 @@ export default function RoofMeasureMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    pinMarkerRef.current?.setMap(null);
-    pinMarkerRef.current = null;
+    pinOverlayRef.current?.remove();
+    pinOverlayRef.current = null;
     if (!detectionPin) return;
-    const marker = new google.maps.Marker({
+    const center = { lat: detectionPin.lat, lng: detectionPin.lng };
+    const halo = new google.maps.Circle({
       map,
-      position: { lng: detectionPin.lng, lat: detectionPin.lat },
-      draggable: true,
-      title: "Pin de detección",
+      center,
+      radius: 7,
+      fillColor: "#E01018",
+      fillOpacity: 0.18,
+      strokeColor: "#E01018",
+      strokeWeight: 1,
+      clickable: false,
+      zIndex: 40,
     });
-    marker.addListener("dragend", () => {
-      const pos = marker.getPosition();
-      if (!pos) return;
-      setDetectionPin({ lng: pos.lng(), lat: pos.lat() });
+    const dot = new google.maps.Circle({
+      map,
+      center,
+      radius: 2.4,
+      fillColor: "#E01018",
+      fillOpacity: 1,
+      strokeColor: "#ffffff",
+      strokeWeight: 2,
+      clickable: false,
+      zIndex: 41,
     });
-    pinMarkerRef.current = marker;
+    pinOverlayRef.current = {
+      remove: () => {
+        halo.setMap(null);
+        dot.setMap(null);
+      },
+    };
     return () => {
-      marker.setMap(null);
+      pinOverlayRef.current?.remove();
+      pinOverlayRef.current = null;
     };
   }, [mapReady, detectionPin?.lng, detectionPin?.lat]);
 
@@ -714,7 +787,11 @@ export default function RoofMeasureMap() {
         clickable: true,
         zIndex: line.source === "outline" ? 3 : 4,
       });
-      poly.addListener("click", () => {
+      poly.addListener("click", (e: google.maps.PolyMouseEvent) => {
+        if (placingPinRef.current && e.latLng) {
+          dropPinRef.current(e.latLng.lng(), e.latLng.lat());
+          return;
+        }
         if (drawingRef.current) return;
         if (line.source === "interior") {
           setRoofLines((prev) => prev.filter((l) => l.id !== line.id));
@@ -756,11 +833,15 @@ export default function RoofMeasureMap() {
             <button
               type="button"
               disabled={!mapReady}
-              className="inline-flex items-center gap-2 rounded-full border border-amber-500/60 bg-amber-500/20 px-4 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/30 transition"
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition ${
+                placingPin
+                  ? "border-amber-300 bg-amber-400/40 text-amber-50"
+                  : "border-amber-500/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
+              }`}
               onClick={placeDetectionPin}
             >
               <MapPinIcon className="h-4 w-4" />
-              Colocar pin en la casa
+              {placingPin ? "Clic en el techo…" : "Colocar pin"}
             </button>
             {detectionPin && (
               <button
@@ -918,8 +999,7 @@ export default function RoofMeasureMap() {
           {!measure ? (
             <div className="mt-4 rounded-lg border border-dashed border-br-smoke-light/60 bg-br-smoke/20 p-4 text-center">
               <p className="text-xs text-br-white/50">
-                Pon el pin en el centro de la casa y pulsa Detectar techo. El polígono se puede corregir arrastrando las
-                esquinas.
+                Pulsa Detectar techo y haz clic en el centro del techo. El polígono se corrige arrastrando las esquinas.
               </p>
             </div>
           ) : (
