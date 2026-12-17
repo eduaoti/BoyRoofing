@@ -12,6 +12,7 @@ import {
   ClipboardDocumentIcon,
   DocumentTextIcon,
   SparklesIcon,
+  PencilSquareIcon,
 } from "@heroicons/react/24/outline";
 import {
   PITCH_OPTIONS,
@@ -51,9 +52,12 @@ const POLYGON_STYLE: google.maps.PolygonOptions = {
 export default function RoofMeasureMap() {
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
-  const drawingManagerRef = useRef<google.maps.drawing.DrawingManager | null>(null);
   const polygonRef = useRef<google.maps.Polygon | null>(null);
   const pinMarkerRef = useRef<google.maps.Marker | null>(null);
+  const drawingRef = useRef(false);
+  const sketchPointsRef = useRef<google.maps.LatLng[]>([]);
+  const sketchLineRef = useRef<google.maps.Polyline | null>(null);
+  const [drawing, setDrawing] = useState(false);
 
   const apiKey = useMemo(() => (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim(), []);
   const mapboxToken = useMemo(() => (process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "").trim(), []);
@@ -141,10 +145,46 @@ export default function RoofMeasureMap() {
       map,
     });
     bindPolygon(poly);
-    drawingManagerRef.current?.setDrawingMode(null);
+    stopDrawing();
+  }
+
+  function clearSketch() {
+    sketchLineRef.current?.setMap(null);
+    sketchLineRef.current = null;
+    sketchPointsRef.current = [];
+  }
+
+  function stopDrawing() {
+    drawingRef.current = false;
+    setDrawing(false);
+    mapRef.current?.setOptions({ disableDoubleClickZoom: false, draggableCursor: undefined });
+  }
+
+  function startDrawing() {
+    const map = mapRef.current;
+    if (!map) return;
+    clearPolygon();
+    clearSketch();
+    drawingRef.current = true;
+    setDrawing(true);
+    map.setOptions({ disableDoubleClickZoom: true, draggableCursor: "crosshair" });
+  }
+
+  function finishSketch() {
+    const pts = sketchPointsRef.current;
+    if (pts.length < 3) {
+      setErrorMsg("Marca al menos tres esquinas del techo.");
+      return;
+    }
+    const ring = pts.map((p) => [p.lng(), p.lat()] as [number, number]);
+    clearSketch();
+    stopDrawing();
+    setPolygonFromRing(ring);
   }
 
   function clearPolygon() {
+    clearSketch();
+    stopDrawing();
     if (polygonRef.current) {
       polygonRef.current.setMap(null);
       polygonRef.current = null;
@@ -449,14 +489,30 @@ export default function RoofMeasureMap() {
     }
 
     setOptions({ key: apiKey, v: "weekly" });
-    let drawingManager: google.maps.drawing.DrawingManager | null = null;
     let cancelled = false;
+    const listeners: google.maps.MapsEventListener[] = [];
+
+    const mapError = (err: unknown) => {
+      const raw = String((err as Error)?.message ?? err ?? "");
+      if (/RefererNotAllowed|referer/i.test(raw)) {
+        return "Google no admite esta URL en la clave. En Clave de API 1, sitios web, pon https://www.boysroofing.company/* con el asterisco.";
+      }
+      if (/ApiNotActivated|not been used|Maps JavaScript/i.test(raw)) {
+        return "Falta habilitar Maps JavaScript API en el proyecto Boys roofing (Biblioteca → Maps JavaScript API → Habilitar).";
+      }
+      if (/BillingNotEnabled|billing/i.test(raw)) {
+        return "La facturación del proyecto no está vinculada. En Google Cloud abre Facturación y confirma la cuenta.";
+      }
+      if (/InvalidKey|DeletedApiProject/i.test(raw)) {
+        return "La clave de Vercel no coincide con Clave de API 1, o el proyecto está mal. Copia de nuevo Mostrar clave y haz Redeploy.";
+      }
+      return raw ? `No se pudo cargar el mapa: ${raw}` : "No se pudo cargar el mapa de Google.";
+    };
 
     (async () => {
       try {
-        await importLibrary("geometry");
         const { Map } = await importLibrary("maps");
-        const { DrawingManager } = await importLibrary("drawing");
+        await importLibrary("geometry");
         if (cancelled || !mapElRef.current) return;
 
         const map = new Map(mapElRef.current, {
@@ -471,22 +527,33 @@ export default function RoofMeasureMap() {
         });
         mapRef.current = map;
 
-        drawingManager = new DrawingManager({
-          drawingMode: google.maps.drawing.OverlayType.POLYGON,
-          drawingControl: true,
-          drawingControlOptions: {
-            position: google.maps.ControlPosition.TOP_LEFT,
-            drawingModes: [google.maps.drawing.OverlayType.POLYGON],
-          },
-          polygonOptions: POLYGON_STYLE,
-        });
-        drawingManager.setMap(map);
-        drawingManagerRef.current = drawingManager;
+        const addSketchPoint = (latLng: google.maps.LatLng) => {
+          sketchPointsRef.current.push(latLng);
+          if (!sketchLineRef.current) {
+            sketchLineRef.current = new google.maps.Polyline({
+              map,
+              path: sketchPointsRef.current,
+              strokeColor: "#E5383B",
+              strokeWeight: 2,
+            });
+          } else {
+            sketchLineRef.current.setPath(sketchPointsRef.current);
+          }
+        };
 
-        google.maps.event.addListener(drawingManager, "polygoncomplete", (poly: google.maps.Polygon) => {
-          bindPolygon(poly);
-          drawingManager?.setDrawingMode(null);
-        });
+        listeners.push(
+          map.addListener("click", (e: google.maps.MapMouseEvent) => {
+            if (!drawingRef.current || !e.latLng) return;
+            addSketchPoint(e.latLng);
+          }),
+        );
+        listeners.push(
+          map.addListener("dblclick", (e: google.maps.MapMouseEvent) => {
+            if (!drawingRef.current) return;
+            e.stop();
+            finishSketch();
+          }),
+        );
 
         try {
           const last = sessionStorage.getItem("br_last_place");
@@ -506,15 +573,14 @@ export default function RoofMeasureMap() {
         setMapReady(true);
       } catch (err) {
         console.error("Error loading Google Maps:", err);
-        setErrorMsg(
-          "Google rechazó la clave en esta dirección. En Credenciales agrega este sitio, o abre Medir techo en www.boysroofing.company.",
-        );
+        setErrorMsg(mapError(err));
       }
     })();
 
     return () => {
       cancelled = true;
-      drawingManager?.setMap(null);
+      listeners.forEach((l) => l.remove());
+      clearSketch();
       polygonRef.current?.setMap(null);
       pinMarkerRef.current?.setMap(null);
       mapRef.current = null;
@@ -550,7 +616,9 @@ export default function RoofMeasureMap() {
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <p className="text-xs text-br-white/60">
-            Busca la dirección, pon el pin en la casa y pulsa Detectar techo. Luego ajusta las esquinas.
+            {drawing
+              ? "Haz clic en cada esquina del techo. Doble clic para cerrar el polígono."
+              : "Busca la dirección, pon el pin en la casa y pulsa Detectar techo. O dibuja el polígono a mano."}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -580,6 +648,19 @@ export default function RoofMeasureMap() {
                 Quitar pin
               </button>
             )}
+            <button
+              type="button"
+              disabled={!mapReady}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition ${
+                drawing
+                  ? "border-amber-400 bg-amber-400/30 text-amber-100"
+                  : "border-br-smoke-light bg-br-smoke/40 text-br-pearl hover:bg-br-smoke-light/60"
+              }`}
+              onClick={drawing ? finishSketch : startDrawing}
+            >
+              <PencilSquareIcon className="h-4 w-4" />
+              {drawing ? "Cerrar polígono" : "Dibujar polígono"}
+            </button>
             <button
               type="button"
               disabled={!mapReady || detectingRoof}
