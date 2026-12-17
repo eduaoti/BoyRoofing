@@ -20,6 +20,16 @@ import {
   computeRoofingSummary,
   type RoofingSummary,
 } from "@/lib/roofing";
+import {
+  EDGE_KINDS,
+  classifyOutline,
+  cycleOutlineKind,
+  edgeMeta,
+  suggestRidge,
+  sumByKind,
+  type EdgeKind,
+  type RoofLine,
+} from "@/lib/roof-edges";
 import { API_BASE_URL } from "@/lib/api";
 
 type Measure = {
@@ -42,9 +52,10 @@ function fmt(n: number, d = 1) {
 
 const POLYGON_STYLE: google.maps.PolygonOptions = {
   fillColor: "#BA181B",
-  fillOpacity: 0.32,
-  strokeWeight: 2,
+  fillOpacity: 0.18,
+  strokeWeight: 1,
   strokeColor: "#E5383B",
+  strokeOpacity: 0.35,
   editable: true,
   draggable: false,
 };
@@ -76,6 +87,10 @@ export default function RoofMeasureMap() {
   const [wastePercent, setWastePercent] = useState(10);
   const [ridgeLengthOverride, setRidgeLengthOverride] = useState("");
   const [detectionPin, setDetectionPin] = useState<{ lng: number; lat: number } | null>(null);
+  const [roofLines, setRoofLines] = useState<RoofLine[]>([]);
+  const lineKindRef = useRef<EdgeKind | null>(null);
+  const lineOverlaysRef = useRef<google.maps.Polyline[]>([]);
+  const [lineTool, setLineTool] = useState<EdgeKind | null>(null);
 
   const ridgeOverrideNum = useMemo(() => {
     const n = parseFloat(ridgeLengthOverride.replace(/,/g, "."));
@@ -84,14 +99,22 @@ export default function RoofMeasureMap() {
 
   const roofingSummary = useMemo((): RoofingSummary | null => {
     if (!measure) return null;
+    const totals = sumByKind(roofLines);
     return computeRoofingSummary(
       measure.areaFt2,
       measure.perimeterFt,
       pitchKey,
       wastePercent,
       ridgeOverrideNum,
+      {
+        ridgeFt: totals.ridge,
+        hipFt: totals.hip,
+        valleyFt: totals.valley,
+        eaveFt: totals.eave,
+        rakeFt: totals.rake,
+      },
     );
-  }, [measure, pitchKey, wastePercent, ridgeOverrideNum]);
+  }, [measure, pitchKey, wastePercent, ridgeOverrideNum, roofLines]);
 
   function polygonCoords(poly: google.maps.Polygon): [number, number][] {
     return poly
@@ -122,10 +145,33 @@ export default function RoofMeasureMap() {
     }
     polygonRef.current = poly;
     const path = poly.getPath();
-    path.addListener("set_at", () => updateMeasureFromPolygon(poly));
-    path.addListener("insert_at", () => updateMeasureFromPolygon(poly));
-    path.addListener("remove_at", () => updateMeasureFromPolygon(poly));
+    path.addListener("set_at", () => {
+      updateMeasureFromPolygon(poly);
+      rebuildOutlineFromPoly(poly);
+    });
+    path.addListener("insert_at", () => {
+      updateMeasureFromPolygon(poly);
+      rebuildOutlineFromPoly(poly);
+    });
+    path.addListener("remove_at", () => {
+      updateMeasureFromPolygon(poly);
+      rebuildOutlineFromPoly(poly);
+    });
     updateMeasureFromPolygon(poly);
+    rebuildOutlineFromPoly(poly);
+  }
+
+  function rebuildOutlineFromPoly(poly: google.maps.Polygon) {
+    const coords = poly
+      .getPath()
+      .getArray()
+      .map((ll) => ({ lat: ll.lat(), lng: ll.lng() }));
+    const outline = classifyOutline(coords);
+    const ridge = suggestRidge(coords);
+    setRoofLines((prev) => {
+      const interior = prev.filter((l) => l.source === "interior");
+      return [...outline, ...(ridge ? [ridge] : []), ...interior];
+    });
   }
 
   function setPolygonFromRing(ring: [number, number][]) {
@@ -157,6 +203,8 @@ export default function RoofMeasureMap() {
   function stopDrawing() {
     drawingRef.current = false;
     setDrawing(false);
+    lineKindRef.current = null;
+    setLineTool(null);
     mapRef.current?.setOptions({ disableDoubleClickZoom: false, draggableCursor: undefined });
   }
 
@@ -172,6 +220,23 @@ export default function RoofMeasureMap() {
 
   function finishSketch() {
     const pts = sketchPointsRef.current;
+    const lineKind = lineKindRef.current;
+    if (lineKind) {
+      if (pts.length < 2) {
+        setErrorMsg("Marca al menos dos puntos para esa línea.");
+        return;
+      }
+      const path = pts.map((p) => ({ lat: p.lat(), lng: p.lng() }));
+      clearSketch();
+      stopDrawing();
+      lineKindRef.current = null;
+      setLineTool(null);
+      setRoofLines((prev) => [
+        ...prev,
+        { id: `${lineKind}-${Date.now()}`, kind: lineKind, path, source: "interior" },
+      ]);
+      return;
+    }
     if (pts.length < 3) {
       setErrorMsg("Marca al menos tres esquinas del techo.");
       return;
@@ -182,6 +247,17 @@ export default function RoofMeasureMap() {
     setPolygonFromRing(ring);
   }
 
+  function startLineTool(kind: EdgeKind) {
+    const map = mapRef.current;
+    if (!map) return;
+    clearSketch();
+    lineKindRef.current = kind;
+    drawingRef.current = true;
+    setLineTool(kind);
+    setDrawing(true);
+    map.setOptions({ disableDoubleClickZoom: true, draggableCursor: "crosshair" });
+  }
+
   function clearPolygon() {
     clearSketch();
     stopDrawing();
@@ -190,6 +266,9 @@ export default function RoofMeasureMap() {
       polygonRef.current = null;
     }
     setMeasure(null);
+    setRoofLines([]);
+    lineKindRef.current = null;
+    setLineTool(null);
   }
 
   async function geocodeAddress(address: string) {
@@ -311,6 +390,14 @@ export default function RoofMeasureMap() {
         ridgeOverrideNum != null ? " (medido)" : ""
       }`,
       `  Drip edge: ${roofingSummary.materials.dripEdgeLinearFt} ft`,
+      `  Valley: ${roofingSummary.materials.valleyLinearFt} ft`,
+      "",
+      "Líneas:",
+      `  Ridge: ${fmt(roofingSummary.edges?.ridgeFt ?? 0, 0)} ft`,
+      `  Hip: ${fmt(roofingSummary.edges?.hipFt ?? 0, 0)} ft`,
+      `  Valley: ${fmt(roofingSummary.edges?.valleyFt ?? 0, 0)} ft`,
+      `  Eave: ${fmt(roofingSummary.edges?.eaveFt ?? 0, 0)} ft`,
+      `  Rake: ${fmt(roofingSummary.edges?.rakeFt ?? 0, 0)} ft`,
       "",
       "* Estimación por satélite. Verificar en sitio.",
     ].join("\n");
@@ -611,14 +698,50 @@ export default function RoofMeasureMap() {
     };
   }, [mapReady, detectionPin?.lng, detectionPin?.lat]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    lineOverlaysRef.current.forEach((p) => p.setMap(null));
+    lineOverlaysRef.current = [];
+    const overlays: google.maps.Polyline[] = [];
+    for (const line of roofLines) {
+      const poly = new google.maps.Polyline({
+        map,
+        path: line.path,
+        strokeColor: edgeMeta(line.kind).color,
+        strokeWeight: line.source === "outline" ? 4 : 5,
+        strokeOpacity: 0.95,
+        clickable: true,
+        zIndex: line.source === "outline" ? 3 : 4,
+      });
+      poly.addListener("click", () => {
+        if (drawingRef.current) return;
+        if (line.source === "interior") {
+          setRoofLines((prev) => prev.filter((l) => l.id !== line.id));
+          return;
+        }
+        setRoofLines((prev) =>
+          prev.map((l) => (l.id === line.id ? { ...l, kind: cycleOutlineKind(l.kind) } : l)),
+        );
+      });
+      overlays.push(poly);
+    }
+    lineOverlaysRef.current = overlays;
+    return () => {
+      overlays.forEach((p) => p.setMap(null));
+    };
+  }, [mapReady, roofLines]);
+
   return (
     <div className="grid gap-4">
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <p className="text-xs text-br-white/60">
-            {drawing
-              ? "Haz clic en cada esquina del techo. Doble clic para cerrar el polígono."
-              : "Busca la dirección, pon el pin en la casa y pulsa Detectar techo. O dibuja el polígono a mano."}
+            {lineTool
+              ? `Traza el ${edgeMeta(lineTool).es.toLowerCase()} sobre el techo. Doble clic para cerrar.`
+              : drawing
+                ? "Haz clic en cada esquina del techo. Doble clic para cerrar el polígono."
+                : "Dibuja el contorno. El borde se marca como alero o faldón. Traza la cumbrera y los valles encima."}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -659,8 +782,24 @@ export default function RoofMeasureMap() {
               onClick={drawing ? finishSketch : startDrawing}
             >
               <PencilSquareIcon className="h-4 w-4" />
-              {drawing ? "Cerrar polígono" : "Dibujar polígono"}
+              {drawing ? (lineTool ? "Cerrar línea" : "Cerrar polígono") : "Dibujar polígono"}
             </button>
+            {(["ridge", "valley", "hip"] as EdgeKind[]).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                disabled={!mapReady || !measure}
+                onClick={() => (lineTool === kind ? finishSketch() : startLineTool(kind))}
+                className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed transition"
+                style={{
+                  borderColor: `${edgeMeta(kind).color}99`,
+                  background: lineTool === kind ? `${edgeMeta(kind).color}33` : "transparent",
+                  color: edgeMeta(kind).color,
+                }}
+              >
+                {edgeMeta(kind).es}
+              </button>
+            ))}
             <button
               type="button"
               disabled={!mapReady || detectingRoof}
@@ -750,8 +889,19 @@ export default function RoofMeasureMap() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <div className="h-[560px] w-full rounded-2xl border border-br-smoke-light overflow-hidden bg-br-smoke/20">
-          <div ref={mapElRef} className="w-full h-full" />
+        <div className="space-y-2">
+          <div className="h-[560px] w-full rounded-2xl border border-br-smoke-light overflow-hidden bg-br-smoke/20">
+            <div ref={mapElRef} className="w-full h-full" />
+          </div>
+          <div className="flex flex-wrap gap-3 text-[11px] text-br-white/60 px-1">
+            {EDGE_KINDS.map((k) => (
+              <span key={k.id} className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-4 rounded-sm" style={{ background: k.color }} />
+                {k.es}
+              </span>
+            ))}
+            <span>Clic en un borde para cambiar alero / faldón / limatesa. Clic en una línea interior para borrarla.</span>
+          </div>
         </div>
 
         <aside className="rounded-2xl border border-br-smoke-light bg-br-carbon/60 p-4 shadow-inner overflow-y-auto max-h-[560px]">
@@ -802,18 +952,19 @@ export default function RoofMeasureMap() {
                   ))}
                 </select>
               </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-br-white/50 mb-1.5">
-                  Cumbrera / ridge (ft) — opcional
-                </p>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Ej: 45"
-                  value={ridgeLengthOverride}
-                  onChange={(e) => setRidgeLengthOverride(e.target.value)}
-                  className="w-full rounded-lg bg-br-smoke border border-br-smoke-light px-2 py-1.5 text-xs text-br-pearl placeholder:text-br-white/30 focus:ring-1 focus:ring-br-red-main"
-                />
+              <div className="rounded-lg border border-br-smoke-light bg-br-smoke/30 px-3 py-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-br-white/50 mb-2">Líneas del techo</p>
+                <ul className="space-y-1.5 text-xs text-br-pearl">
+                  {EDGE_KINDS.map((k) => (
+                    <li key={k.id} className="flex justify-between">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full" style={{ background: k.color }} />
+                        {k.es}
+                      </span>
+                      <span className="font-semibold">{fmt(sumByKind(roofLines)[k.id], 0)} ft</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               {roofingSummary && (
@@ -865,6 +1016,10 @@ export default function RoofMeasureMap() {
                       <li className="flex justify-between">
                         <span>Drip edge (ft)</span>
                         <span className="font-semibold">{roofingSummary.materials.dripEdgeLinearFt}</span>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Valley metal (ft)</span>
+                        <span className="font-semibold">{roofingSummary.materials.valleyLinearFt}</span>
                       </li>
                     </ul>
                   </div>
