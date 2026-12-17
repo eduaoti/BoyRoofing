@@ -11,6 +11,15 @@ export class RoofReportMaterialsDto {
   nailsLbs: number;
   ridgeCapLinearFt: number;
   dripEdgeLinearFt: number;
+  valleyLinearFt?: number;
+}
+
+export class RoofReportEdgesDto {
+  ridgeFt?: number;
+  hipFt?: number;
+  valleyFt?: number;
+  eaveFt?: number;
+  rakeFt?: number;
 }
 
 export class RoofReportSummaryDto {
@@ -23,6 +32,7 @@ export class RoofReportSummaryDto {
   squaresWithWaste: number;
   perimeterFt: number;
   materials: RoofReportMaterialsDto;
+  edges?: RoofReportEdgesDto;
 }
 
 export class GenerateRoofReportDto {

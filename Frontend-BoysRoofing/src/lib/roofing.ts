@@ -52,10 +52,17 @@ export type RoofingSummary = {
     underlaymentRolls: number;
     nailsLbs: number;
     ridgeCapLinearFt: number;
-    dripEdgeLinearFt: number; // = perímetro en ft
+    dripEdgeLinearFt: number;
+    valleyLinearFt: number;
   };
-  /** Perímetro en ft (drip edge / flashing) */
   perimeterFt: number;
+  edges?: {
+    ridgeFt: number;
+    hipFt: number;
+    valleyFt: number;
+    eaveFt: number;
+    rakeFt: number;
+  };
 };
 
 export function getPitchMultiplier(pitchKey: string): number {
@@ -69,7 +76,14 @@ export function computeRoofingSummary(
   pitchKey: string,
   wastePercent: number,
   /** Si se conoce la longitud de cumbrera (ridge), se usa en lugar del estimado por square */
-  ridgeLengthFtOverride?: number | null
+  ridgeLengthFtOverride?: number | null,
+  edges?: {
+    ridgeFt: number;
+    hipFt: number;
+    valleyFt: number;
+    eaveFt: number;
+    rakeFt: number;
+  } | null,
 ): RoofingSummary {
   const pitchMultiplier = getPitchMultiplier(pitchKey);
   const actualRoofAreaFt2 = footprintFt2 * pitchMultiplier;
@@ -79,10 +93,14 @@ export function computeRoofingSummary(
   const bundlesShingles = Math.ceil(squaresWithWaste * MATERIALS_PER_SQUARE.bundlesShingles);
   const underlaymentRolls = Math.ceil(squaresWithWaste * MATERIALS_PER_SQUARE.underlaymentRolls);
   const nailsLbs = Math.ceil(squaresWithWaste * MATERIALS_PER_SQUARE.nailsLbs);
+  const measuredRidge = (edges?.ridgeFt ?? 0) + (edges?.hipFt ?? 0);
   const ridgeCapLinearFt =
     ridgeLengthFtOverride != null && ridgeLengthFtOverride > 0
       ? Math.ceil(ridgeLengthFtOverride)
-      : Math.ceil(squaresWithWaste * MATERIALS_PER_SQUARE.ridgeCapLinearFt);
+      : measuredRidge > 1
+        ? Math.ceil(measuredRidge)
+        : Math.ceil(squaresWithWaste * MATERIALS_PER_SQUARE.ridgeCapLinearFt);
+  const dripFromEdges = (edges?.eaveFt ?? 0) + (edges?.rakeFt ?? 0);
 
   return {
     footprintFt2,
@@ -93,12 +111,14 @@ export function computeRoofingSummary(
     wastePercent,
     squaresWithWaste,
     perimeterFt,
+    edges: edges ?? undefined,
     materials: {
       bundlesShingles,
       underlaymentRolls,
       nailsLbs,
       ridgeCapLinearFt,
-      dripEdgeLinearFt: Math.ceil(perimeterFt),
+      dripEdgeLinearFt: dripFromEdges > 1 ? Math.ceil(dripFromEdges) : Math.ceil(perimeterFt),
+      valleyLinearFt: Math.ceil(edges?.valleyFt ?? 0),
     },
   };
 }

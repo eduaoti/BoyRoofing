@@ -18,7 +18,7 @@ export default function MeasurePage() {
             Medir techo
           </h1>
           <p className="mt-1 text-sm text-br-white/60">
-            Coloca el pin en la casa. El contorno sale de la huella del edificio y, si no hay, del color del techo. Ajusta las esquinas y la inclinación.
+            Pulsa Detectar techo y haz clic en el centro de la casa. El contorno sale de la huella del edificio; si no hay, del color del techo. Ajusta las esquinas y la inclinación.
           </p>
           <div className="mt-3 flex flex-wrap gap-4 text-xs text-br-white/50">
             <span className="flex items-center gap-1.5">
